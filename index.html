@@ -1,0 +1,2165 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>RinggitFlow — Personal Expense Tracker</title>
+
+  <!-- iOS Safari PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RinggitFlow" />
+  <meta name="theme-color" content="#09090b" id="theme-color-meta" />
+
+  <!-- Inline SVG App Icon for iOS Home Screen -->
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+
+  <!-- Inline Web App Manifest for PWA Installability -->
+  <link rel="manifest" href="manifest.webmanifest" />
+
+  <!-- Inter Font (fallback to Apple SF Pro) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <!-- Supabase client (pinned) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"Inter"', 'sans-serif'],
+          },
+          colors: {
+            ios: {
+              bgLight: '#f2f2f7',
+              cardLight: '#ffffff',
+              bgDark: '#000000',
+              cardDark: '#1c1c1e',
+              elevatedDark: '#2c2c2e',
+              blue: '#0a84ff',
+              green: '#30d158',
+              red: '#ff453a',
+              amber: '#ff9f0a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* iOS Safe Area Padding & Native Feel */
+    :root {
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+    }
+    html, body {
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+    .pt-safe {
+      padding-top: max(1rem, var(--sat));
+    }
+    .pb-safe-nav {
+      padding-bottom: max(0.5rem, var(--sab));
+    }
+    .pb-content {
+      padding-bottom: calc(6.5rem + var(--sab));
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Smooth Bottom Sheet Animation */
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.5; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-slide-up {
+      animation: slideUp 0.28s cubic-bezier(0.32, 0.72, 0, 1) forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+    /* Hide scrollbar for clean horizontal pills */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Striped pattern for upcoming unpaid bills bar */
+    .bg-stripes-amber {
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(245, 158, 11, 0.85),
+        rgba(245, 158, 11, 0.85) 6px,
+        rgba(245, 158, 11, 0.45) 6px,
+        rgba(245, 158, 11, 0.45) 12px
+      );
+    }
+  </style>
+</head>
+<body class="bg-ios-bgLight dark:bg-ios-bgDark text-zinc-900 dark:text-zinc-50 antialiased selection:bg-blue-500/30 min-h-screen">
+
+  <!-- Main Mobile-First App Shell -->
+  <div id="app-shell" class="max-w-md mx-auto min-h-screen relative flex flex-col">
+
+    <!-- Top Sticky Header -->
+    <header class="sticky top-0 z-30 pt-safe px-4 pb-3 bg-ios-bgLight/85 dark:bg-ios-bgDark/85 backdrop-blur-xl border-b border-zinc-200/70 dark:border-zinc-800/80 transition-colors">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-1.5"><p id="header-subtitle" class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">December 2026</p><span id="sync-indicator" title="Local only" class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span></div>
+          <h1 id="header-title" class="text-2xl font-extrabold tracking-tight">Dashboard</h1>
+        </div>
+        <div class="flex items-center gap-2">
+          <!-- Quick Paste Shortcut Button -->
+          <button onclick="openTransactionModal({ focusPaste: true })" title="Paste MAE / TnG Notification" class="h-10 px-3 rounded-full bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-1.5 text-xs font-semibold text-zinc-700 dark:text-zinc-200 active:scale-95 transition shadow-sm">
+            <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            <span>Paste</span>
+          </button>
+          <!-- Theme Toggle Button -->
+          <button onclick="toggleTheme()" aria-label="Toggle theme" class="w-10 h-10 rounded-full bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-200 active:scale-95 transition shadow-sm">
+            <svg id="theme-icon-sun" class="w-5 h-5 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <svg id="theme-icon-moon" class="w-5 h-5 block dark:hidden text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content Area -->
+    <main id="main-content" class="flex-1 px-4 pt-4 pb-content space-y-5">
+      <!-- Dynamically rendered by active tab -->
+    </main>
+
+    <!-- Floating Quick Add (+) Button -->
+    <button onclick="openTransactionModal()" aria-label="Add Transaction"
+      class="fixed z-40 right-5 bottom-[calc(5.2rem+var(--sab))] sm:right-[calc(50%-12.5rem)] w-14 h-14 rounded-full bg-ios-blue text-white shadow-lg shadow-blue-500/35 flex items-center justify-center active:scale-90 transition-transform">
+      <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+      </svg>
+    </button>
+
+    <!-- iOS Frosted Glass Bottom Navigation Bar -->
+    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/85 dark:bg-ios-cardDark/85 backdrop-blur-xl border-t border-zinc-200/80 dark:border-zinc-800/80 pb-safe-nav">
+      <div class="max-w-md mx-auto grid grid-cols-4 h-16">
+        <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn flex flex-col items-center justify-center gap-1 text-ios-blue transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
+          <span class="text-[10px] font-semibold">Dashboard</span>
+        </button>
+        <button onclick="switchTab('transactions')" data-tab="transactions" class="nav-btn flex flex-col items-center justify-center gap-1 text-zinc-400 dark:text-zinc-500 transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+          <span class="text-[10px] font-semibold">Transactions</span>
+        </button>
+        <button onclick="switchTab('bills')" data-tab="bills" class="nav-btn flex flex-col items-center justify-center gap-1 text-zinc-400 dark:text-zinc-500 transition relative">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <span class="text-[10px] font-semibold">Bills</span>
+          <span id="bills-nav-badge" class="hidden absolute top-2 right-5 w-2 h-2 rounded-full bg-amber-500"></span>
+        </button>
+        <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn flex flex-col items-center justify-center gap-1 text-zinc-400 dark:text-zinc-500 transition">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="text-[10px] font-semibold">Settings</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Modal Overlay Container (Bottom Sheets & Dialogs) -->
+  <div id="modal-root" class="fixed inset-0 z-50 hidden"></div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-[calc(0.75rem+var(--sat))] left-1/2 -translate-x-1/2 z-[60] w-[92%] max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- Hidden File Input for JSON Import -->
+  <input type="file" id="import-file-input" accept="application/json,.json" class="hidden" onchange="handleImportFile(event)" />
+
+  <script>
+    /*************************************************************************
+     * 1. STATE MANAGEMENT, DEFAULTS & LOCALSTORAGE PERSISTENCE
+     *************************************************************************/
+    const STORAGE_KEY = 'ringgitflow_pwa_v1';
+
+    const CATEGORIES = [
+      { id: 'Food & Drink', icon: '🍜', color: 'bg-orange-500/15 text-orange-500' },
+      { id: 'Groceries', icon: '🛒', color: 'bg-emerald-500/15 text-emerald-500' },
+      { id: 'Transport & Petrol', icon: '⛽', color: 'bg-blue-500/15 text-blue-500' },
+      { id: 'Bills & Utilities', icon: '⚡', color: 'bg-amber-500/15 text-amber-500' },
+      { id: 'Housing & Loans', icon: '🏠', color: 'bg-indigo-500/15 text-indigo-500' },
+      { id: 'Subscriptions', icon: '🎬', color: 'bg-rose-500/15 text-rose-500' },
+      { id: 'Shopping', icon: '🛍️', color: 'bg-pink-500/15 text-pink-500' },
+      { id: 'Health', icon: '🩺', color: 'bg-teal-500/15 text-teal-500' },
+      { id: 'Salary & Income', icon: '💰', color: 'bg-green-500/15 text-green-500' },
+      { id: 'Reconciliation', icon: '⚖️', color: 'bg-zinc-500/15 text-zinc-400' },
+      { id: 'Other', icon: '📦', color: 'bg-purple-500/15 text-purple-500' }
+    ];
+
+    const ACCOUNT_COLORS = {
+      amber: { label: 'Maybank Yellow', bg: 'bg-amber-500/15', text: 'text-amber-500', border: 'border-amber-500/30', dot: 'bg-amber-400' },
+      blue: { label: 'TnG Blue', bg: 'bg-blue-500/15', text: 'text-blue-500', border: 'border-blue-500/30', dot: 'bg-blue-500' },
+      emerald: { label: 'Cash Green', bg: 'bg-emerald-500/15', text: 'text-emerald-500', border: 'border-emerald-500/30', dot: 'bg-emerald-500' },
+      rose: { label: 'CIMB Red', bg: 'bg-rose-500/15', text: 'text-rose-500', border: 'border-rose-500/30', dot: 'bg-rose-500' },
+      purple: { label: 'GX Purple', bg: 'bg-purple-500/15', text: 'text-purple-500', border: 'border-purple-500/30', dot: 'bg-purple-500' },
+    };
+
+    function getCurrentMonthKey() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function getTodayISO() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function getDefaultState() {
+      const today = getTodayISO();
+      return {
+        theme: 'dark',
+        monthlyBudget: 6500,
+        accounts: [
+          { id: 'acc_mae', name: 'MAE / Maybank', shortName: 'MAE', balance: 5420.50, color: 'amber', type: 'bank' },
+          { id: 'acc_tng', name: "Touch 'n Go eWallet", shortName: 'TnG', balance: 285.40, color: 'blue', type: 'ewallet' },
+          { id: 'acc_cash', name: 'Cash Wallet', shortName: 'Cash', balance: 150.00, color: 'emerald', type: 'cash' }
+        ],
+        transactions: [],
+        bills: [
+          { id: 'bill_1', name: 'Omoda 5 Car Loan', amount: 1250.00, dueDay: 1, category: 'Housing & Loans', paidMonths: {} },
+          { id: 'bill_2', name: 'Kuarters Rent (Apartment)', amount: 450.00, dueDay: 1, category: 'Housing & Loans', paidMonths: {} },
+          { id: 'bill_3', name: 'House Mortgage Loan', amount: 1850.00, dueDay: 5, category: 'Housing & Loans', paidMonths: {} },
+          { id: 'bill_4', name: 'Netflix', amount: 55.00, dueDay: 12, category: 'Subscriptions', paidMonths: {} },
+          { id: 'bill_5', name: 'Internet Bill', amount: 129.00, dueDay: 15, category: 'Bills & Utilities', paidMonths: {} },
+          { id: 'bill_6', name: 'Postpaid Phone Line', amount: 68.00, dueDay: 18, category: 'Bills & Utilities', paidMonths: {} },
+          { id: 'bill_7', name: 'Water Bill', amount: 25.00, dueDay: 20, category: 'Bills & Utilities', paidMonths: {} },
+          { id: 'bill_8', name: 'Electricity Bill', amount: 145.00, dueDay: 22, category: 'Bills & Utilities', paidMonths: {} },
+          { id: 'bill_9', name: 'Car Insurance / Roadtax Fund', amount: 150.00, dueDay: 25, category: 'Transport & Petrol', paidMonths: {} },
+          { id: 'bill_10', name: 'Petrol Budget', amount: 300.00, dueDay: 28, category: 'Transport & Petrol', paidMonths: {} },
+          { id: 'bill_11', name: 'Groceries Fund', amount: 600.00, dueDay: 28, category: 'Groceries', paidMonths: {} }
+        ]
+      };
+    }
+
+    let state = loadState();
+    let activeTab = 'dashboard';
+    let txFilters = { search: '', accountId: 'all', category: 'all' };
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getDefaultState();
+        const parsed = JSON.parse(raw);
+        if (!parsed.accounts || !parsed.transactions || !parsed.bills) {
+          return getDefaultState();
+        }
+        return parsed;
+      } catch (e) {
+        console.error('Failed to load state:', e);
+        return getDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('Storage full! Please export a backup.', 'error');
+      }
+      localVersion++;
+      scheduleCloudPush();
+    }
+
+    /*************************************************************************
+     * 1b. CLOUD SYNC (SUPABASE) — local-first, pushes changes when signed in
+     *************************************************************************/
+    const SUPABASE_URL = 'https://fmontkinlgucjvylusge.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_VSowCu5QGSQNgar9MkQD_A_BoHVAq9u'; // publishable key: safe in the browser, data is protected by RLS
+    const SNAP_KEY = 'ringgitflow_synced_v1';
+    const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+    let cloudUser = null, syncing = false, syncQueued = false, syncTimer = null;
+    let localVersion = 0, syncStatus = 'local', lastSyncedAt = null;
+
+    const ROWMAP = {
+      accounts: {
+        to: (a, i) => ({ id: a.id, name: a.name, short_name: a.shortName, balance: a.balance, color: a.color, type: a.type || 'bank', sort_order: i }),
+        from: r => ({ id: r.id, name: r.name, shortName: r.short_name, balance: Number(r.balance), color: r.color, type: r.type })
+      },
+      transactions: {
+        to: t => ({ id: t.id, type: t.type, amount: t.amount, account_id: t.accountId, category: t.category, date: t.date, note: t.note || '', created_at_ms: t.createdAt || Date.now(), bill_id: t.billId || null, is_reconciliation: !!t.isReconciliation }),
+        from: r => ({ id: r.id, type: r.type, amount: Number(r.amount), accountId: r.account_id, category: r.category, date: r.date, note: r.note, createdAt: Number(r.created_at_ms), billId: r.bill_id, isReconciliation: r.is_reconciliation })
+      },
+      bills: {
+        to: (b, i) => ({ id: b.id, name: b.name, amount: b.amount, due_day: b.dueDay, category: b.category, paid_months: b.paidMonths || {}, sort_order: i }),
+        from: r => ({ id: r.id, name: r.name, amount: Number(r.amount), dueDay: r.due_day, category: r.category, paidMonths: r.paid_months || {} })
+      }
+    };
+    const TABLES = ['accounts', 'bills', 'transactions'];
+
+    function makeSnapshot(s) {
+      const tables = {};
+      TABLES.forEach(t => { tables[t] = {}; s[t].map(ROWMAP[t].to).forEach(r => { tables[t][r.id] = JSON.stringify(r); }); });
+      return { userId: cloudUser?.id, profile: JSON.stringify({ theme: s.theme, monthly_budget: s.monthlyBudget }), tables };
+    }
+    function emptySnapshot() { return { userId: cloudUser?.id, profile: '', tables: { accounts: {}, bills: {}, transactions: {} } }; }
+    function loadSnapshot() {
+      try { const s = JSON.parse(localStorage.getItem(SNAP_KEY)); return s && cloudUser && s.userId === cloudUser.id ? s : null; }
+      catch (e) { return null; }
+    }
+    function saveSnapshot(snap) { try { localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); } catch (e) {} }
+
+    async function pushChanges(snap) {
+      const cur = makeSnapshot(state);
+      const now = new Date().toISOString();
+      if (cur.profile !== snap.profile) {
+        const { error } = await sb.from('profiles').upsert({ user_id: cloudUser.id, ...JSON.parse(cur.profile), updated_at: now });
+        if (error) throw error;
+      }
+      for (const t of TABLES) {
+        const up = Object.entries(cur.tables[t]).filter(([id, json]) => snap.tables[t][id] !== json)
+          .map(([, json]) => ({ ...JSON.parse(json), user_id: cloudUser.id, updated_at: now }));
+        const del = Object.keys(snap.tables[t]).filter(id => !(id in cur.tables[t]));
+        for (let i = 0; i < up.length; i += 500) {
+          const { error } = await sb.from(t).upsert(up.slice(i, i + 500));
+          if (error) throw error;
+        }
+        for (let i = 0; i < del.length; i += 200) {
+          const { error } = await sb.from(t).delete().eq('user_id', cloudUser.id).in('id', del.slice(i, i + 200));
+          if (error) throw error;
+        }
+      }
+      saveSnapshot(cur);
+    }
+
+    async function fetchRemote() {
+      const uid = cloudUser.id;
+      const one = async q => { const { data, error } = await q; if (error) throw error; return data; };
+      const txs = [];
+      for (let from = 0; ; from += 1000) {
+        const page = await one(sb.from('transactions').select('*').eq('user_id', uid).order('created_at_ms', { ascending: false }).range(from, from + 999));
+        txs.push(...page);
+        if (page.length < 1000) break;
+      }
+      const [profile, accounts, bills] = await Promise.all([
+        one(sb.from('profiles').select('theme, monthly_budget').eq('user_id', uid).maybeSingle()),
+        one(sb.from('accounts').select('*').eq('user_id', uid).order('sort_order')),
+        one(sb.from('bills').select('*').eq('user_id', uid).order('sort_order'))
+      ]);
+      return {
+        hasData: Boolean(profile) || accounts.length > 0,
+        state: {
+          theme: profile?.theme || state.theme,
+          monthlyBudget: Number(profile?.monthly_budget ?? state.monthlyBudget),
+          accounts: accounts.map(ROWMAP.accounts.from),
+          transactions: txs.map(ROWMAP.transactions.from),
+          bills: bills.map(ROWMAP.bills.from)
+        }
+      };
+    }
+
+    // pull=false: only push local edits. pull=true: push, then refresh from the cloud.
+    async function syncNow(pull = true) {
+      if (!sb || !cloudUser) return;
+      if (syncing) { syncQueued = true; return; }
+      syncing = true; setSyncStatus('syncing');
+      try {
+        const snap = loadSnapshot();
+        if (snap) await pushChanges(snap);
+        if (pull || !snap) {
+          const versionBefore = localVersion;
+          const remote = await fetchRemote();
+          if (!snap && !remote.hasData) {
+            await pushChanges(emptySnapshot()); // first sign-in ever: upload this device's data
+          } else if (localVersion === versionBefore) {
+            if (!snap) localStorage.setItem(STORAGE_KEY + '_pre_cloud_backup', JSON.stringify(state));
+            state = { ...state, ...remote.state };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            saveSnapshot(makeSnapshot(state));
+            applyTheme(); renderApp();
+          } else {
+            syncQueued = true; // user edited during the pull; push those edits next
+          }
+        }
+        lastSyncedAt = new Date();
+        setSyncStatus('synced');
+      } catch (err) {
+        console.error('Sync failed:', err);
+        setSyncStatus(navigator.onLine ? 'error' : 'offline');
+      } finally {
+        syncing = false;
+        if (syncQueued) { syncQueued = false; setTimeout(() => syncNow(false), 300); }
+      }
+    }
+
+    function scheduleCloudPush() {
+      if (!cloudUser) return;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => syncNow(false), 800);
+    }
+
+    function setSyncStatus(st) {
+      syncStatus = st;
+      const dot = document.getElementById('sync-indicator');
+      if (dot) {
+        const map = { local: ['bg-zinc-400', 'Local only'], syncing: ['bg-amber-400 animate-pulse', 'Syncing…'], synced: ['bg-emerald-500', 'Synced'], error: ['bg-rose-500', 'Sync error'], offline: ['bg-zinc-400', 'Offline'] };
+        const [cls, label] = map[st] || map.local;
+        dot.className = `w-1.5 h-1.5 rounded-full ${cls}`;
+        dot.title = label;
+      }
+      const el = document.getElementById('cloud-status-text');
+      if (el) el.textContent = cloudStatusLabel();
+    }
+
+    function cloudStatusLabel() {
+      return { local: 'Not signed in', syncing: 'Syncing…', synced: `Synced${lastSyncedAt ? ' at ' + lastSyncedAt.toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' }) : ''}`, error: 'Sync failed — tap Sync Now to retry', offline: 'Offline — changes will sync when back online' }[syncStatus] || '';
+    }
+
+    async function initCloud() {
+      if (!sb) { setSyncStatus('offline'); return; }
+      const { data } = await sb.auth.getSession();
+      cloudUser = data?.session?.user || null;
+      sb.auth.onAuthStateChange((event, session) => {
+        const prevId = cloudUser?.id;
+        cloudUser = session?.user || null;
+        if (cloudUser && cloudUser.id !== prevId) setTimeout(() => syncNow(true), 0);
+        if (!cloudUser) setSyncStatus('local');
+        if (activeTab === 'settings') renderApp();
+      });
+      if (cloudUser) syncNow(true); else setSyncStatus('local');
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cloudUser) syncNow(true); });
+      window.addEventListener('online', () => { if (cloudUser) syncNow(true); });
+    }
+
+    function renderCloudSection() {
+      if (!sb) return '';
+      if (!cloudUser) return `
+        <section class="rounded-2xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 p-4 shadow-sm space-y-3">
+          <div>
+            <p class="text-sm font-bold">☁️ Cloud Sync</p>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Sign in to back up to the cloud and use RinggitFlow on several devices. Your current data uploads on first sign-in.</p>
+          </div>
+          <button onclick="openAuthModal()" class="w-full h-11 rounded-xl bg-ios-blue text-white text-xs font-bold active:scale-95 transition">Sign In / Create Account</button>
+        </section>`;
+      return `
+        <section class="rounded-2xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 p-4 shadow-sm space-y-3">
+          <div>
+            <p class="text-sm font-bold">☁️ Cloud Sync</p>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">${escapeHTML(cloudUser.email || '')}</p>
+            <p id="cloud-status-text" class="text-[11px] font-semibold text-ios-blue mt-1">${cloudStatusLabel()}</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="syncNow(true)" class="h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs font-bold active:scale-95 transition">Sync Now</button>
+            <button onclick="signOutCloud()" class="h-10 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-bold active:scale-95 transition">Sign Out</button>
+          </div>
+        </section>`;
+    }
+
+    function openAuthModal() {
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-extrabold">Cloud Sync Account</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500">✕</button>
+        </div>
+        <form onsubmit="submitAuth(event, 'signin')" class="space-y-3">
+          <input id="auth-email" type="email" required autocomplete="email" placeholder="Email"
+            class="w-full h-12 px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-base font-medium focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+          <input id="auth-password" type="password" required minlength="6" autocomplete="current-password" placeholder="Password (min 6 characters)"
+            class="w-full h-12 px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-base font-medium focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" onclick="submitAuth(event, 'signup')" class="h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 font-bold text-sm active:scale-95 transition">Create Account</button>
+            <button type="submit" class="h-12 rounded-2xl bg-ios-blue text-white font-bold text-sm active:scale-95 transition">Sign In</button>
+          </div>
+        </form>
+      `);
+      setTimeout(() => document.getElementById('auth-email')?.focus(), 150);
+    }
+
+    async function submitAuth(e, mode) {
+      e.preventDefault();
+      const email = document.getElementById('auth-email').value.trim();
+      const password = document.getElementById('auth-password').value;
+      if (!email || password.length < 6) { showToast('Enter your email and a password of at least 6 characters.', 'error'); return; }
+      try {
+        if (mode === 'signup') {
+          const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
+          if (error) throw error;
+          closeModal();
+          showToast(data.session ? 'Account created — syncing now.' : 'Check your email to confirm your account, then sign in.', 'success', 5000);
+        } else {
+          const { error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          closeModal();
+          showToast('Signed in — syncing your data.', 'success');
+        }
+      } catch (err) {
+        showToast(err.message || 'Sign-in failed.', 'error', 4500);
+      }
+    }
+
+    async function signOutCloud() {
+      await syncNow(false); // flush pending edits first
+      await sb.auth.signOut();
+      localStorage.removeItem(SNAP_KEY);
+      localStorage.removeItem(STORAGE_KEY);
+      state = getDefaultState();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      applyTheme(); renderApp();
+      showToast('Signed out. Your data stays safe in the cloud.', 'info');
+    }
+
+
+    /*************************************************************************
+     * 2. CURRENCY & DATE UTILITIES
+     *************************************************************************/
+    function roundRM(num) {
+      return Math.round((Number(num) + Number.EPSILON) * 100) / 100;
+    }
+
+    function formatRM(amount, showSign = false) {
+      const n = Number(amount) || 0;
+      const abs = Math.abs(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (n < 0) return `-RM ${abs}`;
+      if (showSign && n > 0) return `+RM ${abs}`;
+      return `RM ${abs}`;
+    }
+
+    function escapeHTML(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getCategoryMeta(catName) {
+      return CATEGORIES.find(c => c.id === catName) || CATEGORIES[CATEGORIES.length - 1];
+    }
+
+    function getAccountById(id) {
+      return state.accounts.find(a => a.id === id) || state.accounts[0];
+    }
+
+    function formatDateLabel(isoDate) {
+      const today = getTodayISO();
+      const d = new Date(isoDate + 'T00:00:00');
+      const yest = new Date();
+      yest.setDate(yest.getDate() - 1);
+      const yestISO = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+      if (isoDate === today) return 'Today';
+      if (isoDate === yestISO) return 'Yesterday';
+      return d.toLocaleDateString('en-MY', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    }
+
+    function getCurrentMonthName() {
+      return new Date().toLocaleDateString('en-MY', { month: 'long', year: 'numeric' });
+    }
+
+    /*************************************************************************
+     * 3. SMART NOTIFICATION PARSER & IOS SHORTCUT URL LISTENER
+     *************************************************************************/
+    function guessCategoryFromText(text) {
+      const lower = (text || '').toLowerCase();
+      if (/zus|starbucks|coffee|cafe|nasi|mamak|grabfood|foodpanda|kfc|mcd|burger|tea|boba|bakery|restaurant|makan|kopitiam|secret recipe|sushi|pizza/.test(lower)) return 'Food & Drink';
+      if (/grocer|speedmart|99\s|lotus|aeon|mydin|giant|village|mart|econsave|jaya|market/.test(lower)) return 'Groceries';
+      if (/petronas|shell|petron|caltex|bhp|grab|toll|rfid|parking|lrt|mrt|rapid|setel/.test(lower)) return 'Transport & Petrol';
+      if (/tnb|tenaga|syabas|air\s|unifi|maxis|celcom|digi|umobile|u mobile|time\s|indah|astro|bill/.test(lower)) return 'Bills & Utilities';
+      if (/netflix|spotify|gsc|tgv|cinema|youtube|steam|playstation|apple\.com/.test(lower)) return 'Subscriptions';
+      if (/shopee|lazada|uniqlo|watsons|guardian|mr diy|ikea|decathlon|zara|h&m/.test(lower)) return 'Shopping';
+      if (/clinic|klinik|hospital|pharmacy|farmasi|dental/.test(lower)) return 'Health';
+      if (/loan|mortgage|rent|sewa|kuarters|omoda/.test(lower)) return 'Housing & Loans';
+      return 'Other';
+    }
+
+    function detectAccountFromText(text, explicitSource = '') {
+      const combined = `${explicitSource} ${text}`.toLowerCase();
+      // Try TnG match
+      if (/tng|touch\s*'?n\s*go|ewallet|tngo/.test(combined)) {
+        const tng = state.accounts.find(a => /tng|touch/i.test(a.name) || /tng/i.test(a.shortName));
+        if (tng) return tng.id;
+      }
+      // Try MAE / Maybank match
+      if (/mae|maybank|m2u|duitnow/.test(combined)) {
+        const mae = state.accounts.find(a => /mae|maybank/i.test(a.name) || /mae/i.test(a.shortName));
+        if (mae) return mae.id;
+      }
+      // Try Cash match
+      if (/cash|tunai/.test(combined)) {
+        const cash = state.accounts.find(a => /cash/i.test(a.name));
+        if (cash) return cash.id;
+      }
+      // Try matching any custom account name
+      for (const acc of state.accounts) {
+        if (combined.includes(acc.shortName.toLowerCase()) || combined.includes(acc.name.toLowerCase())) {
+          return acc.id;
+        }
+      }
+      return state.accounts[0]?.id || 'acc_mae';
+    }
+
+    function parseNotificationText(rawText, explicitSource = '') {
+      const text = (rawText || '').trim();
+      if (!text) return null;
+
+      // 1. Extract Amount (supports RM15.50, RM 15.50, MYR 1,250.00)
+      let amount = null;
+      const currencyMatch = text.match(/(?:RM|MYR)\s*([\d,]+(?:\.\d{1,2})?)/i);
+      if (currencyMatch) {
+        amount = parseFloat(currencyMatch[1].replace(/,/g, ''));
+      } else {
+        const fallbackNum = text.match(/\b(\d+(?:\.\d{1,2})?)\b/);
+        if (fallbackNum) amount = parseFloat(fallbackNum[1]);
+      }
+
+      // 2. Detect Account
+      const accountId = detectAccountFromText(text, explicitSource);
+
+      // 3. Extract Merchant / Description
+      let merchant = '';
+      const merchantPatterns = [
+        /(?:paid\s+to|payment\s+to|transfer\s+to|to)\s+([A-Za-z0-9\s&'.,\-()]+?)(?:\s+(?:via|using|on|was|is|successful|completed|ref|from|at\s+\d|\.|$))/i,
+        /(?:at|merchant[:\s]+)\s+([A-Za-z0-9\s&'.,\-()]+?)(?:\s+(?:via|using|on|was|is|successful|completed|ref|from|\.|$))/i,
+        /(?:paid|spent)\s+(?:RM|MYR)\s*[\d,.]+\s+(?:to|at|for)\s+([A-Za-z0-9\s&'.,\-()]+)/i
+      ];
+
+      for (const regex of merchantPatterns) {
+        const m = text.match(regex);
+        if (m && m[1] && m[1].trim().length >= 2) {
+          merchant = m[1].trim().replace(/[.,;:\-]+$/, '');
+          break;
+        }
+      }
+
+      if (!merchant) {
+        // Fallback: strip currency/common noise
+        merchant = text
+          .replace(/(?:you\s+have\s+|you\s+)?(?:paid|spent|payment\s+of)\s*(?:RM|MYR)\s*[\d,.]+/i, '')
+          .replace(/successful|completed|via\s+mae|via\s+touch\s*'?n\s*go\s*ewallet/gi, '')
+          .trim()
+          .slice(0, 42) || 'Auto-captured Expense';
+      }
+
+      const category = guessCategoryFromText(`${merchant} ${text}`);
+
+      return {
+        amount: amount && !isNaN(amount) ? roundRM(amount) : null,
+        accountId,
+        merchant,
+        category
+      };
+    }
+
+    function checkAutoAddUrlParams() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('autoAdd') !== 'true') return;
+
+        const source = params.get('source') || '';
+        const text = params.get('text') || '';
+        const explicitAmount = params.get('amount');
+        const explicitMerchant = params.get('merchant');
+
+        const parsed = parseNotificationText(text, source) || {};
+        const finalAmount = explicitAmount ? roundRM(parseFloat(explicitAmount)) : parsed.amount;
+        const finalAccountId = parsed.accountId || detectAccountFromText(text, source);
+        const finalNote = explicitMerchant || parsed.merchant || 'Auto-captured Expense';
+        const finalCategory = parsed.category || guessCategoryFromText(finalNote);
+
+        if (finalAmount && finalAmount > 0) {
+          addTransaction({
+            type: 'expense',
+            amount: finalAmount,
+            accountId: finalAccountId,
+            category: finalCategory,
+            date: getTodayISO(),
+            note: finalNote
+          });
+          const acc = getAccountById(finalAccountId);
+          showToast(`Auto-logged ${formatRM(finalAmount)} at ${finalNote} (${acc.shortName})`, 'success', 4500);
+        } else {
+          showToast('Auto-capture received, but no valid RM amount found.', 'error', 4000);
+        }
+
+        // Clean URL so refreshing doesn't re-add the transaction
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } catch (err) {
+        console.error('Auto-capture error:', err);
+      }
+    }
+
+    /*************************************************************************
+     * 4. CORE TRANSACTIONS, ACCOUNTS & BILLS LOGIC
+     *************************************************************************/
+    function addTransaction({ type, amount, accountId, category, date, note, billId = null, isReconciliation = false }) {
+      const cleanAmount = roundRM(amount);
+      const tx = {
+        id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        type,
+        amount: cleanAmount,
+        accountId,
+        category: category || 'Other',
+        date: date || getTodayISO(),
+        note: (note || '').trim() || category || 'Transaction',
+        createdAt: Date.now(),
+        billId,
+        isReconciliation
+      };
+
+      const acc = state.accounts.find(a => a.id === accountId);
+      if (acc) {
+        acc.balance = roundRM(type === 'expense' ? acc.balance - cleanAmount : acc.balance + cleanAmount);
+      }
+
+      state.transactions.unshift(tx);
+      saveState();
+      renderApp();
+      return tx;
+    }
+
+    function updateTransaction(txId, updates) {
+      const idx = state.transactions.findIndex(t => t.id === txId);
+      if (idx === -1) return;
+      const oldTx = state.transactions[idx];
+
+      // Reverse old account balance effect
+      const oldAcc = state.accounts.find(a => a.id === oldTx.accountId);
+      if (oldAcc) {
+        oldAcc.balance = roundRM(oldTx.type === 'expense' ? oldAcc.balance + oldTx.amount : oldAcc.balance - oldTx.amount);
+      }
+
+      // Apply new values
+      const newTx = {
+        ...oldTx,
+        ...updates,
+        amount: roundRM(updates.amount)
+      };
+
+      // Apply new account balance effect
+      const newAcc = state.accounts.find(a => a.id === newTx.accountId);
+      if (newAcc) {
+        newAcc.balance = roundRM(newTx.type === 'expense' ? newAcc.balance - newTx.amount : newAcc.balance + newTx.amount);
+      }
+
+      state.transactions[idx] = newTx;
+      if (newTx.billId) {
+        const bill = state.bills.find(b => b.id === newTx.billId);
+        Object.values(bill?.paidMonths || {}).forEach(rec => {
+          if (rec.txId === txId) { rec.amount = newTx.amount; rec.accountId = newTx.accountId; }
+        });
+      }
+      saveState();
+      renderApp();
+    }
+
+    function deleteTransaction(txId) {
+      const idx = state.transactions.findIndex(t => t.id === txId);
+      if (idx === -1) return;
+      const tx = state.transactions[idx];
+
+      // Refund/reverse account balance
+      const acc = state.accounts.find(a => a.id === tx.accountId);
+      if (acc) {
+        acc.balance = roundRM(tx.type === 'expense' ? acc.balance + tx.amount : acc.balance - tx.amount);
+      }
+
+      // If linked to a bill, unmark it for that month
+      if (tx.billId) {
+        const bill = state.bills.find(b => b.id === tx.billId);
+        if (bill && bill.paidMonths) {
+          for (const [mKey, record] of Object.entries(bill.paidMonths)) {
+            if (record.txId === txId) {
+              delete bill.paidMonths[mKey];
+            }
+          }
+        }
+      }
+
+      state.transactions.splice(idx, 1);
+      saveState();
+      renderApp();
+      showToast(`Deleted & refunded ${formatRM(tx.amount)} to ${acc?.shortName || 'account'}`, 'info');
+    }
+
+    function getMonthlyMetrics() {
+      const monthKey = getCurrentMonthKey();
+      const totalBankBalance = roundRM(state.accounts.reduce((sum, a) => sum + Number(a.balance || 0), 0));
+
+      const monthExpenses = state.transactions.filter(t => t.type === 'expense' && t.date.startsWith(monthKey));
+      const totalSpentThisMonth = roundRM(monthExpenses.reduce((sum, t) => sum + Number(t.amount || 0), 0));
+
+      const monthIncome = state.transactions.filter(t => t.type === 'income' && t.date.startsWith(monthKey));
+      const totalIncomeThisMonth = roundRM(monthIncome.reduce((sum, t) => sum + Number(t.amount || 0), 0));
+
+      let totalBillsMonthly = 0;
+      let paidBillsTotal = 0;
+      let unpaidBillsTotal = 0;
+      let unpaidBillsCount = 0;
+
+      state.bills.forEach(bill => {
+        const amt = Number(bill.amount || 0);
+        totalBillsMonthly += amt;
+        if (bill.paidMonths && bill.paidMonths[monthKey]) {
+          paidBillsTotal += Number(bill.paidMonths[monthKey].amount || amt);
+        } else {
+          unpaidBillsTotal += amt;
+          unpaidBillsCount++;
+        }
+      });
+
+      totalBillsMonthly = roundRM(totalBillsMonthly);
+      paidBillsTotal = roundRM(paidBillsTotal);
+      unpaidBillsTotal = roundRM(unpaidBillsTotal);
+
+      const safeToSpend = roundRM(totalBankBalance - unpaidBillsTotal);
+      const budget = Number(state.monthlyBudget) || 1;
+      const spentPct = Math.min(100, (totalSpentThisMonth / budget) * 100);
+      const unpaidPct = Math.min(100 - spentPct, (unpaidBillsTotal / budget) * 100);
+      const totalCommittedPct = Math.round(((totalSpentThisMonth + unpaidBillsTotal) / budget) * 100);
+
+      return {
+        monthKey,
+        totalBankBalance,
+        totalSpentThisMonth,
+        totalIncomeThisMonth,
+        totalBillsMonthly,
+        paidBillsTotal,
+        unpaidBillsTotal,
+        unpaidBillsCount,
+        safeToSpend,
+        budget,
+        spentPct,
+        unpaidPct,
+        totalCommittedPct
+      };
+    }
+
+    /*************************************************************************
+     * 5. THEME, NAVIGATION & TOAST SYSTEM
+     *************************************************************************/
+    function applyTheme() {
+      const html = document.documentElement;
+      const meta = document.getElementById('theme-color-meta');
+      if (state.theme === 'dark') {
+        html.classList.add('dark');
+        if (meta) meta.setAttribute('content', '#000000');
+      } else {
+        html.classList.remove('dark');
+        if (meta) meta.setAttribute('content', '#f2f2f7');
+      }
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      saveState();
+      applyTheme();
+      if (activeTab === 'settings') renderApp();
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isCurrent = btn.dataset.tab === tab;
+        btn.classList.toggle('text-ios-blue', isCurrent);
+        btn.classList.toggle('text-zinc-400', !isCurrent);
+        btn.classList.toggle('dark:text-zinc-500', !isCurrent);
+      });
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      renderApp();
+    }
+
+    function showToast(message, type = 'success', duration = 3000) {
+      const container = document.getElementById('toast-container');
+      const id = 'toast_' + Date.now();
+      const colors = {
+        success: 'bg-zinc-900/95 dark:bg-zinc-100/95 text-white dark:text-zinc-900 border-emerald-500/40',
+        error: 'bg-red-600/95 text-white border-red-400/40',
+        info: 'bg-zinc-900/95 dark:bg-zinc-800/95 text-white border-blue-500/40'
+      };
+      const icons = {
+        success: '<span class="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs font-bold shrink-0">✓</span>',
+        error: '<span class="w-5 h-5 rounded-full bg-white/20 text-white flex items-center justify-center text-xs font-bold shrink-0">!</span>',
+        info: '<span class="w-5 h-5 rounded-full bg-blue-500 text-white flex items-center justify-center text-xs font-bold shrink-0">i</span>'
+      };
+
+      const el = document.createElement('div');
+      el.id = id;
+      el.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border backdrop-blur-xl text-sm font-medium animate-fade-in ${colors[type] || colors.info}`;
+      el.innerHTML = `${icons[type] || icons.info}<span class="leading-snug">${escapeHTML(message)}</span>`;
+      container.appendChild(el);
+
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 250);
+      }, duration);
+    }
+
+    /*************************************************************************
+     * 6. RENDERING ENGINE (DASHBOARD, TRANSACTIONS, BILLS, SETTINGS)
+     *************************************************************************/
+    function renderApp() {
+      const titleMap = {
+        dashboard: 'Dashboard',
+        transactions: 'Transactions',
+        bills: 'Bills & Commitments',
+        settings: 'Settings'
+      };
+      document.getElementById('header-title').textContent = titleMap[activeTab];
+      document.getElementById('header-subtitle').textContent = getCurrentMonthName();
+
+      const metrics = getMonthlyMetrics();
+      const badge = document.getElementById('bills-nav-badge');
+      if (badge) badge.classList.toggle('hidden', metrics.unpaidBillsCount === 0);
+
+      const main = document.getElementById('main-content');
+      if (activeTab === 'dashboard') main.innerHTML = renderDashboard(metrics);
+      else if (activeTab === 'transactions') main.innerHTML = renderTransactions();
+      else if (activeTab === 'bills') main.innerHTML = renderBills(metrics);
+      else if (activeTab === 'settings') main.innerHTML = renderSettings(metrics);
+    }
+
+    /* ---------- TAB 1: DASHBOARD ---------- */
+    function renderDashboard(m) {
+      const safeNegative = m.safeToSpend < 0;
+      const recentTx = state.transactions.slice(0, 5);
+
+      return `
+        <!-- Hero Balance Card (Two Large Numbers Side-by-Side) -->
+        <section class="rounded-3xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 p-5 shadow-sm space-y-5">
+          <div class="grid grid-cols-2 gap-3 divide-x divide-zinc-200/80 dark:divide-zinc-800">
+            <!-- Total Left in Bank -->
+            <div class="pr-2">
+              <div class="flex items-center gap-1.5 mb-1">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Left in Bank</span>
+              </div>
+              <p class="text-2xl sm:text-[26px] font-extrabold tracking-tight tabular-nums text-emerald-600 dark:text-emerald-400 leading-tight">
+                ${formatRM(m.totalBankBalance)}
+              </p>
+              <p class="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">${state.accounts.length} active accounts</p>
+            </div>
+
+            <!-- Total Spent This Month -->
+            <div class="pl-3.5">
+              <div class="flex items-center gap-1.5 mb-1">
+                <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Spent This Month</span>
+              </div>
+              <p class="text-2xl sm:text-[26px] font-extrabold tracking-tight tabular-nums text-rose-600 dark:text-rose-400 leading-tight">
+                ${formatRM(m.totalSpentThisMonth)}
+              </p>
+              <p class="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">of ${formatRM(m.budget)} budget</p>
+            </div>
+          </div>
+
+          <!-- True Safe-to-Spend & Monthly Budget Progress Bar -->
+          <div class="pt-4 border-t border-zinc-100 dark:border-zinc-800/80 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">True Safe-to-Spend <span class="font-normal">(after unpaid bills)</span></p>
+                <p class="text-lg font-extrabold tabular-nums ${safeNegative ? 'text-rose-500' : 'text-blue-600 dark:text-blue-400'}">
+                  ${formatRM(m.safeToSpend)}
+                </p>
+              </div>
+              <button onclick="openBudgetModal()" class="text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 active:scale-95 transition">
+                ${m.totalCommittedPct}% used
+              </button>
+            </div>
+
+            <!-- Stacked Progress Bar: Spent (Red) + Unpaid Bills (Striped Amber) -->
+            <div class="h-3 w-full rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden flex">
+              <div class="h-full bg-rose-500 transition-all duration-500" style="width: ${m.spentPct}%"></div>
+              <div class="h-full bg-stripes-amber transition-all duration-500" style="width: ${m.unpaidPct}%"></div>
+            </div>
+
+            <div class="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+              <span class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-rose-500"></span>Spent: ${formatRM(m.totalSpentThisMonth)}
+              </span>
+              <span class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span>Upcoming Bills: ${formatRM(m.unpaidBillsTotal)}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Account Breakdown Cards -->
+        <section class="space-y-2.5">
+          <div class="flex items-center justify-between px-1">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Accounts & Wallets</h2>
+            <button onclick="openAccountModal()" class="text-xs font-semibold text-ios-blue active:opacity-70">+ Add Account</button>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2.5">
+            ${state.accounts.map(acc => {
+              const c = ACCOUNT_COLORS[acc.color] || ACCOUNT_COLORS.blue;
+              return `
+                <div class="rounded-2xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 p-4 flex items-center justify-between shadow-sm">
+                  <div onclick="openAccountModal('${acc.id}')" class="flex items-center gap-3 min-w-0 cursor-pointer">
+                    <div class="w-11 h-11 rounded-2xl ${c.bg} ${c.text} flex items-center justify-center font-extrabold text-sm shrink-0">
+                      ${escapeHTML(acc.shortName.slice(0, 4))}
+                    </div>
+                    <div class="min-w-0">
+                      <p class="text-sm font-bold truncate">${escapeHTML(acc.name)}</p>
+                      <p class="text-lg font-extrabold tabular-nums tracking-tight ${acc.balance < 0 ? 'text-rose-500' : ''}">${formatRM(acc.balance)}</p>
+                    </div>
+                  </div>
+                  <button onclick="openTallyModal('${acc.id}')" class="shrink-0 ml-2 px-3 py-2 rounded-xl bg-zinc-100 dark:bg-ios-elevatedDark text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 active:scale-95 transition flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5 text-ios-blue" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    <span>Tally</span>
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </section>
+
+        <!-- Recent Transactions Preview -->
+        <section class="space-y-2.5">
+          <div class="flex items-center justify-between px-1">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Recent Activity</h2>
+            <button onclick="switchTab('transactions')" class="text-xs font-semibold text-ios-blue active:opacity-70">See All</button>
+          </div>
+
+          <div class="rounded-2xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 divide-y divide-zinc-100 dark:divide-zinc-800/80 overflow-hidden shadow-sm">
+            ${recentTx.length === 0 ? `
+              <div class="p-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                No transactions yet. Tap <strong>+</strong> to add your first expense!
+              </div>
+            ` : recentTx.map(tx => renderTransactionRow(tx)).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderTransactionRow(tx) {
+      const cat = getCategoryMeta(tx.category);
+      const acc = getAccountById(tx.accountId);
+      const isExp = tx.type === 'expense';
+      return `
+        <div onclick="openTransactionModal({ editId: '${tx.id}' })" class="p-3.5 flex items-center justify-between gap-3 active:bg-zinc-50 dark:active:bg-zinc-800/60 transition cursor-pointer">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-2xl ${cat.color} flex items-center justify-center text-lg shrink-0">
+              ${cat.icon}
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold truncate">${escapeHTML(tx.note)}</p>
+              <div class="flex items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                <span class="px-1.5 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 font-semibold">${escapeHTML(acc?.shortName || 'Acc')}</span>
+                <span>•</span>
+                <span class="truncate">${escapeHTML(tx.category)}</span>
+              </div>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <p class="text-sm font-bold tabular-nums ${isExp ? 'text-zinc-900 dark:text-zinc-50' : 'text-emerald-600 dark:text-emerald-400'}">
+              ${isExp ? '-' : '+'}${formatRM(tx.amount)}
+            </p>
+            <p class="text-[10px] text-zinc-400">${tx.date}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ---------- TAB 2: TRANSACTIONS ---------- */
+    function renderTransactions() {
+      const filtered = state.transactions.filter(tx => {
+        if (txFilters.accountId !== 'all' && tx.accountId !== txFilters.accountId) return false;
+        if (txFilters.category !== 'all' && tx.category !== txFilters.category) return false;
+        if (txFilters.search.trim()) {
+          const q = txFilters.search.toLowerCase();
+          const match = (tx.note || '').toLowerCase().includes(q) ||
+                        (tx.category || '').toLowerCase().includes(q) ||
+                        String(tx.amount).includes(q);
+          if (!match) return false;
+        }
+        return true;
+      });
+
+      // Group by date
+      const groups = {};
+      filtered.forEach(tx => {
+        if (!groups[tx.date]) groups[tx.date] = [];
+        groups[tx.date].push(tx);
+      });
+      const sortedDates = Object.keys(groups).sort((a, b) => b.localeCompare(a));
+
+      return `
+        <!-- Search & Filter Controls -->
+        <div class="space-y-3">
+          <div class="relative">
+            <svg class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" d="M21 21l-4.35-4.35"/></svg>
+            <input type="text" value="${escapeHTML(txFilters.search)}" oninput="txFilters.search=this.value; renderTransactionsListOnly();" placeholder="Search merchant, category, amount..."
+              class="w-full h-11 pl-10 pr-4 rounded-2xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800 text-sm focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+          </div>
+
+          <!-- Account Filter Pills -->
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            <button onclick="txFilters.accountId='all'; renderApp();" class="px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 transition ${txFilters.accountId === 'all' ? 'bg-ios-blue text-white' : 'bg-white dark:bg-ios-cardDark text-zinc-600 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-800'}">All Accounts</button>
+            ${state.accounts.map(acc => `
+              <button onclick="txFilters.accountId='${acc.id}'; renderApp();" class="px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 transition ${txFilters.accountId === acc.id ? 'bg-ios-blue text-white' : 'bg-white dark:bg-ios-cardDark text-zinc-600 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-800'}">${escapeHTML(acc.shortName)}</button>
+            `).join('')}
+
+            <!-- Category Select -->
+            <select onchange="txFilters.category=this.value; renderApp();" class="px-3 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-ios-cardDark text-zinc-600 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-800 focus:outline-none">
+              <option value="all" ${txFilters.category === 'all' ? 'selected' : ''}>All Categories</option>
+              ${CATEGORIES.map(c => `<option value="${c.id}" ${txFilters.category === c.id ? 'selected' : ''}>${c.icon} ${c.id}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <!-- Grouped Transaction List -->
+        <div id="tx-list-container" class="space-y-4">
+          ${renderGroupedTransactionsHTML(sortedDates, groups)}
+        </div>
+      `;
+    }
+
+    function renderGroupedTransactionsHTML(sortedDates, groups) {
+      if (sortedDates.length === 0) {
+        return `
+          <div class="rounded-3xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800 p-10 text-center space-y-2">
+            <p class="text-3xl">🧾</p>
+            <p class="text-sm font-semibold">No matching transactions</p>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400">Try clearing your filters or tap + to log one.</p>
+          </div>
+        `;
+      }
+
+      return sortedDates.map(date => `
+        <div class="space-y-1.5">
+          <p class="px-1 text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">${formatDateLabel(date)}</p>
+          <div class="rounded-2xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 divide-y divide-zinc-100 dark:divide-zinc-800/80 overflow-hidden shadow-sm">
+            ${groups[date].map(tx => renderTransactionRow(tx)).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderTransactionsListOnly() {
+      const container = document.getElementById('tx-list-container');
+      if (!container) return;
+      const filtered = state.transactions.filter(tx => {
+        if (txFilters.accountId !== 'all' && tx.accountId !== txFilters.accountId) return false;
+        if (txFilters.category !== 'all' && tx.category !== txFilters.category) return false;
+        if (txFilters.search.trim()) {
+          const q = txFilters.search.toLowerCase();
+          return (tx.note || '').toLowerCase().includes(q) ||
+                 (tx.category || '').toLowerCase().includes(q) ||
+                 String(tx.amount).includes(q);
+        }
+        return true;
+      });
+      const groups = {};
+      filtered.forEach(tx => {
+        if (!groups[tx.date]) groups[tx.date] = [];
+        groups[tx.date].push(tx);
+      });
+      const sortedDates = Object.keys(groups).sort((a, b) => b.localeCompare(a));
+      container.innerHTML = renderGroupedTransactionsHTML(sortedDates, groups);
+    }
+
+    /* ---------- TAB 3: BILLS & COMMITMENTS ---------- */
+    function renderBills(m) {
+      const todayDay = new Date().getDate();
+      const paidPct = m.totalBillsMonthly > 0 ? Math.min(100, Math.round((m.paidBillsTotal / m.totalBillsMonthly) * 100)) : 0;
+
+      // Sort bills: unpaid first sorted by dueDay, then paid
+      const sortedBills = [...state.bills].sort((a, b) => {
+        const aPaid = Boolean(a.paidMonths && a.paidMonths[m.monthKey]);
+        const bPaid = Boolean(b.paidMonths && b.paidMonths[m.monthKey]);
+        if (aPaid !== bPaid) return aPaid ? 1 : -1;
+        return (a.dueDay || 1) - (b.dueDay || 1);
+      });
+
+      return `
+        <!-- Monthly Commitments Summary Card -->
+        <section class="rounded-3xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 p-5 shadow-sm space-y-4">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Monthly Commitments</p>
+              <p class="text-2xl font-extrabold tabular-nums mt-0.5">${formatRM(m.totalBillsMonthly)}</p>
+            </div>
+            <button onclick="confirmResetBillsMonth()" class="text-xs font-semibold px-3 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 active:scale-95 transition">
+              Reset Month
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="rounded-2xl bg-emerald-500/10 p-3">
+              <p class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Paid This Month</p>
+              <p class="text-base font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300 mt-0.5">${formatRM(m.paidBillsTotal)}</p>
+            </div>
+            <div class="rounded-2xl bg-amber-500/10 p-3">
+              <p class="text-[11px] font-semibold text-amber-600 dark:text-amber-400">Still Due (${m.unpaidBillsCount})</p>
+              <p class="text-base font-extrabold tabular-nums text-amber-700 dark:text-amber-300 mt-0.5">${formatRM(m.unpaidBillsTotal)}</p>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="h-2.5 w-full rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+              <div class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: ${paidPct}%"></div>
+            </div>
+            <p class="text-[11px] text-right text-zinc-500 dark:text-zinc-400 font-medium">${paidPct}% of fixed commitments cleared</p>
+          </div>
+        </section>
+
+        <!-- Action Header -->
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Recurring Items (${state.bills.length})</h2>
+          <button onclick="openBillModal()" class="text-xs font-semibold text-ios-blue active:opacity-70">+ Add Commitment</button>
+        </div>
+
+        <!-- Bills List -->
+        <div class="space-y-2.5">
+          ${sortedBills.map(bill => {
+            const paidRecord = bill.paidMonths && bill.paidMonths[m.monthKey];
+            const isPaid = Boolean(paidRecord);
+            const dueDay = Number(bill.dueDay) || 1;
+            const daysDiff = dueDay - todayDay;
+
+            let badgeHTML = '';
+            if (isPaid) {
+              const paidAcc = getAccountById(paidRecord.accountId);
+              badgeHTML = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">Paid • ${escapeHTML(paidAcc?.shortName || '')}</span>`;
+            } else if (daysDiff < 0) {
+              badgeHTML = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-600 dark:text-rose-400">Overdue (Day ${dueDay})</span>`;
+            } else if (daysDiff <= 5) {
+              badgeHTML = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400">Due Soon (Day ${dueDay})</span>`;
+            } else {
+              badgeHTML = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">Unpaid • Day ${dueDay}</span>`;
+            }
+
+            return `
+              <div class="rounded-2xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 p-4 shadow-sm flex items-center justify-between gap-3 ${isPaid ? 'opacity-75' : ''}">
+                <div onclick="openBillModal('${bill.id}')" class="min-w-0 flex-1 cursor-pointer">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <p class="text-sm font-bold truncate ${isPaid ? 'line-through text-zinc-400' : ''}">${escapeHTML(bill.name)}</p>
+                  </div>
+                  <div class="flex items-center gap-2 mt-1.5 flex-wrap">
+                    <span class="text-base font-extrabold tabular-nums">${formatRM(isPaid ? paidRecord.amount : bill.amount)}</span>
+                    ${badgeHTML}
+                  </div>
+                </div>
+
+                <div class="shrink-0 flex items-center gap-1.5">
+                  ${isPaid ? `
+                    <button onclick="unmarkBillPaid('${bill.id}')" class="px-3 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs font-semibold text-zinc-600 dark:text-zinc-300 active:scale-95 transition">
+                      Undo
+                    </button>
+                  ` : `
+                    <button onclick="openPayBillModal('${bill.id}')" class="px-3.5 py-2.5 rounded-xl bg-ios-blue text-white text-xs font-bold shadow-sm shadow-blue-500/25 active:scale-95 transition">
+                      Mark Paid
+                    </button>
+                  `}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    /* ---------- TAB 4: SETTINGS ---------- */
+    function renderSettings(m) {
+      return `
+        <!-- iOS Shortcut Auto-Capture Card -->
+        <section class="rounded-3xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white p-5 shadow-md space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="px-2.5 py-1 rounded-full bg-white/20 text-[10px] font-bold uppercase tracking-wider">iOS Automation</span>
+            <span class="text-xl">⚡</span>
+          </div>
+          <div>
+            <h2 class="text-lg font-extrabold">Auto-Capture MAE & TnG</h2>
+            <p class="text-xs text-blue-100 leading-relaxed mt-1">
+              Connect iOS Shortcuts to automatically log expenses whenever MAE or Touch 'n Go sends a payment notification.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            <button onclick="openShortcutGuideModal()" class="flex-1 py-2.5 px-4 rounded-xl bg-white text-blue-600 text-xs font-bold active:scale-95 transition">
+              Setup Guide & URL
+            </button>
+            <button onclick="simulateAutoCapture()" class="py-2.5 px-3.5 rounded-xl bg-white/20 text-white text-xs font-bold active:scale-95 transition">
+              Test Live
+            </button>
+          </div>
+        </section>
+
+        ${renderCloudSection()}
+
+        <!-- Preferences Group -->
+        <section class="space-y-2">
+          <h3 class="px-1 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Preferences</h3>
+          <div class="rounded-2xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 divide-y divide-zinc-100 dark:divide-zinc-800/80 overflow-hidden shadow-sm">
+            <!-- Monthly Budget -->
+            <button onclick="openBudgetModal()" class="w-full p-4 flex items-center justify-between text-left active:bg-zinc-50 dark:active:bg-zinc-800/60 transition">
+              <div>
+                <p class="text-sm font-semibold">Monthly Budget / Income Target</p>
+                <p class="text-xs text-zinc-500 dark:text-zinc-400">Used for Dashboard spending bar</p>
+              </div>
+              <span class="text-sm font-bold text-ios-blue tabular-nums">${formatRM(m.budget)} ›</span>
+            </button>
+
+            <!-- Theme Toggle Row -->
+            <button onclick="toggleTheme()" class="w-full p-4 flex items-center justify-between text-left active:bg-zinc-50 dark:active:bg-zinc-800/60 transition">
+              <div>
+                <p class="text-sm font-semibold">Appearance</p>
+                <p class="text-xs text-zinc-500 dark:text-zinc-400">Switch between Dark & Light mode</p>
+              </div>
+              <span class="px-3 py-1 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-800 capitalize">${state.theme}</span>
+            </button>
+
+            <!-- Manage Accounts -->
+            <button onclick="openAccountModal()" class="w-full p-4 flex items-center justify-between text-left active:bg-zinc-50 dark:active:bg-zinc-800/60 transition">
+              <div>
+                <p class="text-sm font-semibold">Add Bank Account / eWallet</p>
+                <p class="text-xs text-zinc-500 dark:text-zinc-400">Currently tracking ${state.accounts.length} accounts</p>
+              </div>
+              <span class="text-sm font-bold text-ios-blue">+ Add ›</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Data Safety (Backup & Restore for iOS Safari) -->
+        <section class="space-y-2">
+          <h3 class="px-1 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Data Safety (iOS Offline Backup)</h3>
+          <div class="rounded-2xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 divide-y divide-zinc-100 dark:divide-zinc-800/80 overflow-hidden shadow-sm">
+            <button onclick="exportDataJSON()" class="w-full p-4 flex items-center justify-between text-left active:bg-zinc-50 dark:active:bg-zinc-800/60 transition">
+              <div>
+                <p class="text-sm font-semibold text-emerald-600 dark:text-emerald-400">Export Data (JSON Backup)</p>
+                <p class="text-xs text-zinc-500 dark:text-zinc-400">Download a backup file to iCloud / Files</p>
+              </div>
+              <svg class="w-5 h-5 text-emerald-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            </button>
+
+            <button onclick="document.getElementById('import-file-input').click()" class="w-full p-4 flex items-center justify-between text-left active:bg-zinc-50 dark:active:bg-zinc-800/60 transition">
+              <div>
+                <p class="text-sm font-semibold text-ios-blue">Import Data (Restore JSON)</p>
+                <p class="text-xs text-zinc-500 dark:text-zinc-400">Restore accounts, bills & transactions</p>
+              </div>
+              <svg class="w-5 h-5 text-ios-blue" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+            </button>
+
+            <button onclick="confirmFactoryReset()" class="w-full p-4 flex items-center justify-between text-left active:bg-zinc-50 dark:active:bg-zinc-800/60 transition">
+              <div>
+                <p class="text-sm font-semibold text-rose-500">Reset All Data</p>
+                <p class="text-xs text-zinc-500 dark:text-zinc-400">Restore default Malaysian templates</p>
+              </div>
+              <svg class="w-5 h-5 text-rose-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            </button>
+          </div>
+        </section>
+
+        <p class="text-center text-[11px] text-zinc-400 pt-2">
+          RinggitFlow PWA • Offline-First + Cloud Sync • Currency: MYR (RM)
+        </p>
+      `;
+    }
+
+    /*************************************************************************
+     * 7. MODAL SYSTEM (BOTTOM SHEETS & DIALOGS — NO ALERT/CONFIRM)
+     *************************************************************************/
+    function openModal(contentHTML) {
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden');
+      root.innerHTML = `
+        <div onclick="if(event.target===this) closeModal()" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+          <div class="w-full max-w-md bg-white dark:bg-ios-cardDark rounded-t-3xl sm:rounded-3xl border-t sm:border border-zinc-200 dark:border-zinc-800 max-h-[92vh] overflow-y-auto p-5 pb-[calc(1.5rem+var(--sab))] shadow-2xl animate-slide-up">
+            <div class="w-10 h-1 rounded-full bg-zinc-300 dark:bg-zinc-700 mx-auto mb-4 sm:hidden"></div>
+            ${contentHTML}
+          </div>
+        </div>
+      `;
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      root.classList.add('hidden');
+      root.innerHTML = '';
+    }
+
+    /* ---------- MODAL 1: ADD / EDIT TRANSACTION + SMART PASTE ---------- */
+    function openTransactionModal({ editId = null, focusPaste = false } = {}) {
+      const existing = editId ? state.transactions.find(t => t.id === editId) : null;
+      const type = existing ? existing.type : 'expense';
+      const amount = existing ? existing.amount : '';
+      const accountId = existing ? existing.accountId : (state.accounts[0]?.id || 'acc_mae');
+      const category = existing ? existing.category : 'Food & Drink';
+      const date = existing ? existing.date : getTodayISO();
+      const note = existing ? existing.note : '';
+
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-extrabold">${existing ? 'Edit Transaction' : 'New Transaction'}</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500">✕</button>
+        </div>
+
+        ${!existing ? `
+          <!-- Smart Notification Paste Box -->
+          <div class="mb-4 p-3 rounded-2xl bg-blue-500/10 border border-blue-500/20 space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-[11px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">⚡ Paste MAE / TnG Notification</label>
+              <span id="paste-status" class="text-[10px] font-semibold text-emerald-500 hidden">Auto-filled ✓</span>
+            </div>
+            <div class="flex gap-2">
+              <input id="smart-paste-input" type="text" oninput="handleSmartPaste(this.value)" placeholder="e.g. You paid RM15.50 to ZUS Coffee via MAE"
+                class="flex-1 h-10 px-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+            </div>
+          </div>
+        ` : ''}
+
+        <form onsubmit="submitTransactionForm(event, '${editId || ''}')" class="space-y-4">
+          <!-- Expense / Income Segmented Control -->
+          <div class="grid grid-cols-2 p-1 rounded-2xl bg-zinc-100 dark:bg-zinc-900">
+            <button type="button" id="btn-type-expense" onclick="setTxFormType('expense')" class="py-2 rounded-xl text-xs font-bold transition ${type === 'expense' ? 'bg-white dark:bg-ios-elevatedDark text-rose-500 shadow-sm' : 'text-zinc-500'}">Expense</button>
+            <button type="button" id="btn-type-income" onclick="setTxFormType('income')" class="py-2 rounded-xl text-xs font-bold transition ${type === 'income' ? 'bg-white dark:bg-ios-elevatedDark text-emerald-500 shadow-sm' : 'text-zinc-500'}">Income</button>
+          </div>
+          <input type="hidden" id="tx-type" value="${type}" />
+
+          <!-- Amount Input -->
+          <div>
+            <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Amount (RM)</label>
+            <div class="relative">
+              <span class="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-extrabold text-zinc-400">RM</span>
+              <input id="tx-amount" type="number" step="0.01" min="0.01" inputmode="decimal" required value="${amount}" placeholder="0.00"
+                class="w-full h-14 pl-14 pr-4 rounded-2xl bg-zinc-100 dark:bg-zinc-900 text-2xl font-extrabold tabular-nums focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+            </div>
+          </div>
+
+          <!-- Account & Date Grid -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Account</label>
+              <select id="tx-account" class="w-full h-11 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ios-blue">
+                ${state.accounts.map(a => `<option value="${a.id}" ${a.id === accountId ? 'selected' : ''}>${escapeHTML(a.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Date</label>
+              <input id="tx-date" type="date" required value="${date}"
+                class="w-full h-11 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+            </div>
+          </div>
+
+          <!-- Category -->
+          <div>
+            <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Category</label>
+            <select id="tx-category" class="w-full h-11 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ios-blue">
+              ${CATEGORIES.map(c => `<option value="${c.id}" ${c.id === category ? 'selected' : ''}>${c.icon} ${c.id}</option>`).join('')}
+            </select>
+          </div>
+
+          <!-- Note / Merchant -->
+          <div>
+            <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Merchant / Note</label>
+            <input id="tx-note" type="text" required value="${escapeHTML(note)}" placeholder="e.g. ZUS Coffee, Petronas, Nasi Lemak"
+              class="w-full h-11 px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+          </div>
+
+          <!-- Submit & Optional Delete -->
+          <div class="flex gap-2 pt-2">
+            ${existing ? `
+              <button type="button" onclick="confirmDeleteTransaction('${existing.id}')" class="px-4 h-12 rounded-2xl bg-rose-500/15 text-rose-500 font-bold text-sm active:scale-95 transition">
+                Delete
+              </button>
+            ` : ''}
+            <button type="submit" class="flex-1 h-12 rounded-2xl bg-ios-blue text-white font-bold text-sm shadow-lg shadow-blue-500/25 active:scale-95 transition">
+              ${existing ? 'Save Changes' : 'Save Transaction'}
+            </button>
+          </div>
+        </form>
+      `);
+
+      setTimeout(() => {
+        if (focusPaste && !existing) {
+          document.getElementById('smart-paste-input')?.focus();
+        } else if (!existing) {
+          document.getElementById('tx-amount')?.focus();
+        }
+      }, 150);
+    }
+
+    function setTxFormType(type) {
+      document.getElementById('tx-type').value = type;
+      const expBtn = document.getElementById('btn-type-expense');
+      const incBtn = document.getElementById('btn-type-income');
+      if (type === 'expense') {
+        expBtn.className = 'py-2 rounded-xl text-xs font-bold transition bg-white dark:bg-ios-elevatedDark text-rose-500 shadow-sm';
+        incBtn.className = 'py-2 rounded-xl text-xs font-bold transition text-zinc-500';
+      } else {
+        incBtn.className = 'py-2 rounded-xl text-xs font-bold transition bg-white dark:bg-ios-elevatedDark text-emerald-500 shadow-sm';
+        expBtn.className = 'py-2 rounded-xl text-xs font-bold transition text-zinc-500';
+        const catEl = document.getElementById('tx-category');
+        if (catEl) catEl.value = 'Salary & Income';
+      }
+    }
+
+    function handleSmartPaste(text) {
+      const parsed = parseNotificationText(text);
+      const status = document.getElementById('paste-status');
+      if (!parsed) {
+        status?.classList.add('hidden');
+        return;
+      }
+      if (parsed.amount) document.getElementById('tx-amount').value = parsed.amount.toFixed(2);
+      if (parsed.accountId) document.getElementById('tx-account').value = parsed.accountId;
+      if (parsed.merchant) document.getElementById('tx-note').value = parsed.merchant;
+      if (parsed.category) document.getElementById('tx-category').value = parsed.category;
+      status?.classList.remove('hidden');
+    }
+
+    function submitTransactionForm(e, editId) {
+      e.preventDefault();
+      const type = document.getElementById('tx-type').value;
+      const amount = parseFloat(document.getElementById('tx-amount').value);
+      const accountId = document.getElementById('tx-account').value;
+      const date = document.getElementById('tx-date').value;
+      const category = document.getElementById('tx-category').value;
+      const note = document.getElementById('tx-note').value.trim();
+
+      if (!amount || amount <= 0) {
+        showToast('Please enter a valid RM amount.', 'error');
+        return;
+      }
+
+      if (editId) {
+        updateTransaction(editId, { type, amount, accountId, date, category, note });
+        showToast('Transaction updated!', 'success');
+      } else {
+        addTransaction({ type, amount, accountId, date, category, note });
+        const acc = getAccountById(accountId);
+        showToast(`${type === 'expense' ? 'Logged' : 'Added'} ${formatRM(amount)} (${acc?.shortName})`, 'success');
+      }
+      closeModal();
+    }
+
+    function confirmDeleteTransaction(txId) {
+      openModal(`
+        <div class="text-center space-y-4 py-2">
+          <div class="w-12 h-12 rounded-full bg-rose-500/15 text-rose-500 flex items-center justify-center text-2xl mx-auto">🗑️</div>
+          <div>
+            <h3 class="text-lg font-extrabold">Delete Transaction?</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-1">The amount will be automatically refunded back to the account balance.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-3 pt-2">
+            <button onclick="closeModal()" class="h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 font-bold text-sm">Cancel</button>
+            <button onclick="deleteTransaction('${txId}'); closeModal();" class="h-12 rounded-2xl bg-rose-500 text-white font-bold text-sm">Delete</button>
+          </div>
+        </div>
+      `);
+    }
+
+    /* ---------- MODAL 2: BANK BALANCE TALLY / RECONCILIATION ---------- */
+    function openTallyModal(accountId) {
+      const acc = getAccountById(accountId);
+      if (!acc) return;
+
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-ios-blue">Bank Reconciliation</p>
+            <h3 class="text-lg font-extrabold">Tally ${escapeHTML(acc.name)}</h3>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500">✕</button>
+        </div>
+
+        <div class="space-y-4">
+          <!-- App Calculated Balance -->
+          <div class="p-4 rounded-2xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-between">
+            <span class="text-xs font-semibold text-zinc-500 dark:text-zinc-400">App Calculated Balance</span>
+            <span class="text-lg font-extrabold tabular-nums">${formatRM(acc.balance)}</span>
+          </div>
+
+          <!-- Actual Balance Input -->
+          <div>
+            <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Actual Balance in Your Bank App (RM)</label>
+            <div class="relative">
+              <span class="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-extrabold text-zinc-400">RM</span>
+              <input id="tally-actual-input" type="number" step="0.01" inputmode="decimal" oninput="updateTallyDiff(${acc.balance})" placeholder="${acc.balance.toFixed(2)}"
+                class="w-full h-14 pl-14 pr-4 rounded-2xl bg-zinc-100 dark:bg-zinc-900 text-2xl font-extrabold tabular-nums focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+            </div>
+          </div>
+
+          <!-- Live Difference Display -->
+          <div id="tally-diff-box" class="p-4 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-center text-xs text-zinc-500 dark:text-zinc-400">
+            Enter your actual balance from ${escapeHTML(acc.shortName)} to calculate the difference.
+          </div>
+
+          <!-- Auto-Adjust Button -->
+          <button id="tally-submit-btn" disabled onclick="executeTally('${acc.id}')"
+            class="w-full h-12 rounded-2xl bg-ios-blue disabled:opacity-40 text-white font-bold text-sm shadow-lg shadow-blue-500/25 active:scale-95 transition">
+            Auto-Adjust & Tally
+          </button>
+        </div>
+      `);
+
+      setTimeout(() => document.getElementById('tally-actual-input')?.focus(), 150);
+    }
+
+    function updateTallyDiff(calcBalance) {
+      const valStr = document.getElementById('tally-actual-input').value;
+      const box = document.getElementById('tally-diff-box');
+      const btn = document.getElementById('tally-submit-btn');
+
+      if (valStr === '' || isNaN(parseFloat(valStr))) {
+        box.className = 'p-4 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 text-center text-xs text-zinc-500';
+        box.innerHTML = 'Enter your actual bank balance to see the difference.';
+        btn.disabled = true;
+        return;
+      }
+
+      const actual = roundRM(parseFloat(valStr));
+      const diff = roundRM(actual - calcBalance);
+
+      if (diff === 0) {
+        box.className = 'p-4 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-center text-sm font-bold';
+        box.innerHTML = '✓ 100% In Sync! No adjustment needed.';
+        btn.disabled = true;
+      } else if (diff < 0) {
+        box.className = 'p-4 rounded-2xl bg-rose-500/15 text-rose-600 dark:text-rose-400 text-center space-y-1';
+        box.innerHTML = `
+          <p class="text-sm font-extrabold">Missing ${formatRM(Math.abs(diff))}</p>
+          <p class="text-[11px] opacity-85">Will log an unrecorded expense of ${formatRM(Math.abs(diff))} to match your bank.</p>
+        `;
+        btn.disabled = false;
+      } else {
+        box.className = 'p-4 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-center space-y-1';
+        box.innerHTML = `
+          <p class="text-sm font-extrabold">Extra ${formatRM(diff)}</p>
+          <p class="text-[11px] opacity-85">Will log a reconciliation adjustment of +${formatRM(diff)} to match your bank.</p>
+        `;
+        btn.disabled = false;
+      }
+    }
+
+    function executeTally(accountId) {
+      const acc = getAccountById(accountId);
+      const actual = roundRM(parseFloat(document.getElementById('tally-actual-input').value));
+      if (isNaN(actual)) return;
+
+      const diff = roundRM(actual - acc.balance);
+      if (diff === 0) {
+        closeModal();
+        return;
+      }
+
+      const isMissing = diff < 0;
+      addTransaction({
+        type: isMissing ? 'expense' : 'income',
+        amount: Math.abs(diff),
+        accountId: acc.id,
+        category: 'Reconciliation',
+        date: getTodayISO(),
+        note: isMissing ? 'Balance Reconciliation (Unrecorded Expense)' : 'Balance Reconciliation (Extra Balance)',
+        isReconciliation: true
+      });
+
+      closeModal();
+      showToast(`${acc.shortName} tallied to ${formatRM(actual)}!`, 'success');
+    }
+
+    /* ---------- MODAL 3: MARK BILL AS PAID ---------- */
+    function openPayBillModal(billId) {
+      const bill = state.bills.find(b => b.id === billId);
+      if (!bill) return;
+
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-500">Pay Commitment</p>
+            <h3 class="text-lg font-extrabold">${escapeHTML(bill.name)}</h3>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500">✕</button>
+        </div>
+
+        <form onsubmit="confirmPayBill(event, '${bill.id}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Actual Amount Paid (RM)</label>
+            <input id="pay-bill-amount" type="number" step="0.01" min="0.01" inputmode="decimal" required value="${Number(bill.amount).toFixed(2)}"
+              class="w-full h-12 px-4 rounded-2xl bg-zinc-100 dark:bg-zinc-900 text-xl font-extrabold tabular-nums focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Paid From Which Account?</label>
+            <div class="space-y-2">
+              ${state.accounts.map((acc, i) => `
+                <label class="flex items-center justify-between p-3.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900 cursor-pointer has-[:checked]:ring-2 has-[:checked]:ring-ios-blue">
+                  <div class="flex items-center gap-3">
+                    <input type="radio" name="pay-bill-account" value="${acc.id}" ${i === 0 ? 'checked' : ''} class="w-4 h-4 accent-blue-500" />
+                    <span class="text-sm font-bold">${escapeHTML(acc.name)}</span>
+                  </div>
+                  <span class="text-xs font-bold tabular-nums text-zinc-500">${formatRM(acc.balance)}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
+          <button type="submit" class="w-full h-12 rounded-2xl bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-500/25 active:scale-95 transition">
+            Confirm Payment & Deduct Balance
+          </button>
+        </form>
+      `);
+    }
+
+    function confirmPayBill(e, billId) {
+      e.preventDefault();
+      const bill = state.bills.find(b => b.id === billId);
+      if (!bill) return;
+
+      const amount = roundRM(parseFloat(document.getElementById('pay-bill-amount').value));
+      const accountId = document.querySelector('input[name="pay-bill-account"]:checked')?.value || state.accounts[0].id;
+      const monthKey = getCurrentMonthKey();
+
+      const tx = addTransaction({
+        type: 'expense',
+        amount,
+        accountId,
+        category: bill.category || 'Bills & Utilities',
+        date: getTodayISO(),
+        note: `${bill.name} (Monthly Bill)`,
+        billId: bill.id
+      });
+
+      if (!bill.paidMonths) bill.paidMonths = {};
+      bill.paidMonths[monthKey] = {
+        txId: tx.id,
+        accountId,
+        amount,
+        paidAt: Date.now()
+      };
+
+      saveState();
+      closeModal();
+      renderApp();
+      showToast(`Paid ${bill.name} (${formatRM(amount)})`, 'success');
+    }
+
+    function unmarkBillPaid(billId) {
+      const bill = state.bills.find(b => b.id === billId);
+      const monthKey = getCurrentMonthKey();
+      if (!bill || !bill.paidMonths || !bill.paidMonths[monthKey]) return;
+
+      const record = bill.paidMonths[monthKey];
+      // Delete linked transaction (which also refunds account balance & clears paidMonths)
+      if (record.txId && state.transactions.some(t => t.id === record.txId)) {
+        deleteTransaction(record.txId);
+      } else {
+        delete bill.paidMonths[monthKey];
+        saveState();
+        renderApp();
+        showToast(`Unmarked ${bill.name}`, 'info');
+      }
+    }
+
+    /* ---------- MODAL 4: ADD / EDIT RECURRING BILL ---------- */
+    function openBillModal(billId = null) {
+      const existing = billId ? state.bills.find(b => b.id === billId) : null;
+
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-extrabold">${existing ? 'Edit Commitment' : 'New Monthly Commitment'}</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500">✕</button>
+        </div>
+
+        <form onsubmit="submitBillForm(event, '${billId || ''}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Commitment Name</label>
+            <input id="bill-name" type="text" required value="${escapeHTML(existing?.name || '')}" placeholder="e.g. Omoda 5 Car Loan"
+              class="w-full h-11 px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Monthly Amount (RM)</label>
+              <input id="bill-amount" type="number" step="0.01" min="0" inputmode="decimal" required value="${existing ? Number(existing.amount).toFixed(2) : ''}" placeholder="0.00"
+                class="w-full h-11 px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Due Day (1–31)</label>
+              <input id="bill-due" type="number" min="1" max="31" required value="${existing?.dueDay || 1}"
+                class="w-full h-11 px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Category</label>
+            <select id="bill-category" class="w-full h-11 px-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ios-blue">
+              ${CATEGORIES.map(c => `<option value="${c.id}" ${(existing?.category || 'Bills & Utilities') === c.id ? 'selected' : ''}>${c.icon} ${c.id}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="flex gap-2 pt-2">
+            ${existing ? `
+              <button type="button" onclick="deleteBill('${existing.id}')" class="px-4 h-12 rounded-2xl bg-rose-500/15 text-rose-500 font-bold text-sm">Delete</button>
+            ` : ''}
+            <button type="submit" class="flex-1 h-12 rounded-2xl bg-ios-blue text-white font-bold text-sm">
+              ${existing ? 'Save Commitment' : 'Add Commitment'}
+            </button>
+          </div>
+        </form>
+      `);
+    }
+
+    function submitBillForm(e, billId) {
+      e.preventDefault();
+      const name = document.getElementById('bill-name').value.trim();
+      const amount = roundRM(parseFloat(document.getElementById('bill-amount').value) || 0);
+      const dueDay = Math.min(31, Math.max(1, parseInt(document.getElementById('bill-due').value, 10) || 1));
+      const category = document.getElementById('bill-category').value;
+
+      if (billId) {
+        const bill = state.bills.find(b => b.id === billId);
+        if (bill) {
+          bill.name = name;
+          bill.amount = amount;
+          bill.dueDay = dueDay;
+          bill.category = category;
+        }
+        showToast('Commitment updated!', 'success');
+      } else {
+        state.bills.push({
+          id: 'bill_' + Date.now(),
+          name,
+          amount,
+          dueDay,
+          category,
+          paidMonths: {}
+        });
+        showToast('Commitment added!', 'success');
+      }
+
+      saveState();
+      closeModal();
+      renderApp();
+    }
+
+    function deleteBill(billId) {
+      state.bills = state.bills.filter(b => b.id !== billId);
+      saveState();
+      closeModal();
+      renderApp();
+      showToast('Commitment deleted.', 'info');
+    }
+
+    function confirmResetBillsMonth() {
+      const monthKey = getCurrentMonthKey();
+      openModal(`
+        <div class="text-center space-y-4 py-2">
+          <div class="w-12 h-12 rounded-full bg-amber-500/15 text-amber-500 flex items-center justify-center text-2xl mx-auto">📅</div>
+          <div>
+            <h3 class="text-lg font-extrabold">Reset Bills for ${getCurrentMonthName()}?</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-1">All commitments will be marked as Unpaid for this month. (Existing transactions in your history will stay untouched.)</p>
+          </div>
+          <div class="grid grid-cols-2 gap-3 pt-2">
+            <button onclick="closeModal()" class="h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 font-bold text-sm">Cancel</button>
+            <button onclick="resetBillsForCurrentMonth('${monthKey}')" class="h-12 rounded-2xl bg-amber-500 text-white font-bold text-sm">Reset Month</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function resetBillsForCurrentMonth(monthKey) {
+      state.bills.forEach(b => {
+        if (b.paidMonths && b.paidMonths[monthKey]) {
+          delete b.paidMonths[monthKey];
+        }
+      });
+      saveState();
+      closeModal();
+      renderApp();
+      showToast('Bills reset for the current month.', 'success');
+    }
+
+    /* ---------- MODAL 5: ADD ACCOUNT ---------- */
+    function openAccountModal(accId = null) {
+      const ex = accId ? state.accounts.find(a => a.id === accId) : null;
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-extrabold">${ex ? 'Edit Account' : 'Add Bank / eWallet'}</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500">✕</button>
+        </div>
+
+        <form onsubmit="submitAccountForm(event, '${ex?.id || ''}')" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Account Name</label>
+            <input id="acc-name" type="text" required value="${escapeHTML(ex?.name || '')}" placeholder="e.g. CIMB Octo, GXBank, Boost"
+              class="w-full h-11 px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Short Label</label>
+              <input id="acc-short" type="text" maxlength="6" required value="${escapeHTML(ex?.shortName || '')}" placeholder="e.g. CIMB"
+                class="w-full h-11 px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+            </div>
+            <div class="${ex ? 'hidden' : ''}">
+              <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1">Starting Balance (RM)</label>
+              <input id="acc-balance" type="number" step="0.01" inputmode="decimal" required value="0.00"
+                class="w-full h-11 px-3.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">Accent Color</label>
+            <div class="flex items-center gap-3">
+              ${Object.entries(ACCOUNT_COLORS).map(([key, val], idx) => `
+                <label class="cursor-pointer">
+                  <input type="radio" name="acc-color" value="${key}" ${(ex ? ex.color === key : idx === 0) ? 'checked' : ''} class="sr-only peer" />
+                  <span class="block w-9 h-9 rounded-full ${val.dot} ring-offset-2 dark:ring-offset-ios-cardDark peer-checked:ring-2 peer-checked:ring-ios-blue transition"></span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
+          ${ex ? '<p class="text-[11px] text-zinc-500 dark:text-zinc-400">To change the balance, use <strong>Tally</strong> on the Dashboard so the difference is logged.</p>' : ''}
+          <div class="flex gap-2">
+            ${ex ? `<button type="button" onclick="deleteAccount('${ex.id}')" class="px-4 h-12 rounded-2xl bg-rose-500/15 text-rose-500 font-bold text-sm">Delete</button>` : ''}
+            <button type="submit" class="flex-1 h-12 rounded-2xl bg-ios-blue text-white font-bold text-sm">${ex ? 'Save Account' : 'Add Account'}</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function submitAccountForm(e, accId) {
+      e.preventDefault();
+      const name = document.getElementById('acc-name').value.trim();
+      const shortName = document.getElementById('acc-short').value.trim();
+      const balance = roundRM(parseFloat(document.getElementById('acc-balance').value) || 0);
+      const color = document.querySelector('input[name="acc-color"]:checked')?.value || 'blue';
+      const ex = accId ? state.accounts.find(a => a.id === accId) : null;
+      if (ex) {
+        Object.assign(ex, { name, shortName, color });
+        saveState(); closeModal(); renderApp();
+        showToast(`Updated ${name}`, 'success');
+        return;
+      }
+
+      state.accounts.push({
+        id: 'acc_' + Date.now(),
+        name,
+        shortName,
+        balance,
+        color,
+        type: 'bank'
+      });
+
+      saveState();
+      closeModal();
+      renderApp();
+      showToast(`Added ${name} (${formatRM(balance)})`, 'success');
+    }
+
+    function deleteAccount(accId) {
+      const used = state.transactions.filter(t => t.accountId === accId).length;
+      if (used > 0) { showToast(`This account has ${used} transaction(s). Delete or move them first.`, 'error', 4000); return; }
+      if (state.accounts.length <= 1) { showToast('Keep at least one account.', 'error'); return; }
+      state.accounts = state.accounts.filter(a => a.id !== accId);
+      if (txFilters.accountId === accId) txFilters.accountId = 'all';
+      saveState(); closeModal(); renderApp();
+      showToast('Account deleted.', 'info');
+    }
+
+    /* ---------- MODAL 6: EDIT MONTHLY BUDGET ---------- */
+    function openBudgetModal() {
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-extrabold">Monthly Budget Target</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500">✕</button>
+        </div>
+
+        <form onsubmit="submitBudgetForm(event)" class="space-y-4">
+          <p class="text-xs text-zinc-500 dark:text-zinc-400">Set your monthly income or total spending limit (RM). The Dashboard bar combines your spent amount + unpaid bills against this target.</p>
+          <div class="relative">
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-extrabold text-zinc-400">RM</span>
+            <input id="budget-input" type="number" step="10" min="1" inputmode="decimal" required value="${state.monthlyBudget}"
+              class="w-full h-14 pl-14 pr-4 rounded-2xl bg-zinc-100 dark:bg-zinc-900 text-2xl font-extrabold tabular-nums focus:outline-none focus:ring-2 focus:ring-ios-blue" />
+          </div>
+          <button type="submit" class="w-full h-12 rounded-2xl bg-ios-blue text-white font-bold text-sm">Update Budget</button>
+        </form>
+      `);
+    }
+
+    function submitBudgetForm(e) {
+      e.preventDefault();
+      state.monthlyBudget = roundRM(parseFloat(document.getElementById('budget-input').value) || 5000);
+      saveState();
+      closeModal();
+      renderApp();
+      showToast(`Monthly budget set to ${formatRM(state.monthlyBudget)}`, 'success');
+    }
+
+    /* ---------- MODAL 7: IOS SHORTCUT SETUP GUIDE ---------- */
+    function openShortcutGuideModal() {
+      const baseUrl = window.location.origin === 'null' || window.location.protocol === 'file:'
+        ? 'https://your-hosted-pwa-url.com/'
+        : `${window.location.origin}${window.location.pathname}`;
+      const sampleUrl = `${baseUrl}?autoAdd=true&source=MAE&text=You+paid+RM15.50+to+ZUS+Coffee`;
+
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-lg font-extrabold">iOS Shortcut Auto-Capture</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500">✕</button>
+        </div>
+
+        <div class="space-y-4 text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">
+          <p>Use Apple's built-in <strong>Shortcuts</strong> app to automatically log MAE or Touch 'n Go expenses in 1 tap:</p>
+
+          <ol class="list-decimal list-inside space-y-2 bg-zinc-100 dark:bg-zinc-900 p-3.5 rounded-2xl">
+            <li>Open the <strong>Shortcuts</strong> app on your iPhone.</li>
+            <li>Create a new Automation (e.g. <em>Transaction / Wallet</em> or <em>Message from Maybank / TnG</em>) or a Back-Tap Shortcut.</li>
+            <li>Add action <strong>URL Encode</strong> (pass the SMS/Notification text).</li>
+            <li>Add action <strong>Open URLs</strong> with the format below:</li>
+          </ol>
+
+          <p class="p-3 rounded-2xl bg-amber-500/10 text-amber-700 dark:text-amber-300">Shortcuts open the link in Safari, and iOS keeps Safari data separate from the Home Screen app. Sign in to <strong>Cloud Sync</strong> in both so auto-captured expenses show up everywhere.</p>
+
+          <div class="space-y-1.5">
+            <p class="font-bold text-[11px] uppercase tracking-wider text-zinc-400">URL Template</p>
+            <div class="p-3 rounded-xl bg-zinc-950 text-emerald-400 font-mono text-[11px] break-all select-all" id="shortcut-url-code">
+              ${escapeHTML(sampleUrl)}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button onclick="copyTextToClipboard('${escapeHTML(sampleUrl)}')" class="h-11 rounded-xl bg-ios-blue text-white font-bold text-xs active:scale-95 transition">
+              Copy URL Template
+            </button>
+            <button onclick="closeModal(); simulateAutoCapture();" class="h-11 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-bold text-xs active:scale-95 transition">
+              Simulate Capture
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function simulateAutoCapture() {
+      const samples = [
+        { source: 'MAE', text: 'You paid RM15.50 to ZUS Coffee' },
+        { source: 'TnG', text: "Touch 'n Go eWallet: Payment of RM8.90 to 99 Speedmart successful" },
+        { source: 'MAE', text: 'RM 65.00 has been deducted from your MAE account at PETRONAS' }
+      ];
+      const pick = samples[Math.floor(Math.random() * samples.length)];
+      const parsed = parseNotificationText(pick.text, pick.source);
+      if (parsed && parsed.amount) {
+        addTransaction({
+          type: 'expense',
+          amount: parsed.amount,
+          accountId: parsed.accountId,
+          category: parsed.category,
+          date: getTodayISO(),
+          note: parsed.merchant
+        });
+        const acc = getAccountById(parsed.accountId);
+        showToast(`Simulated Auto-Capture: ${formatRM(parsed.amount)} at ${parsed.merchant} (${acc.shortName})`, 'success', 4000);
+      }
+    }
+
+    function copyTextToClipboard(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => showToast('URL template copied to clipboard!', 'success'))
+          .catch(() => showToast('Could not copy automatically. Select the text manually.', 'error'));
+        return;
+      }
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('URL template copied to clipboard!', 'success');
+      } catch (e) {
+        showToast('Could not copy automatically. Select the text manually.', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    /*************************************************************************
+     * 8. BACKUP (EXPORT JSON), RESTORE (IMPORT JSON) & FACTORY RESET
+     *************************************************************************/
+    function exportDataJSON() {
+      try {
+        const dataStr = JSON.stringify(state, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ringgitflow-backup-${getTodayISO()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Backup JSON downloaded!', 'success');
+      } catch (err) {
+        showToast('Export failed. Please try again.', 'error');
+      }
+    }
+
+    function handleImportFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!Array.isArray(imported.accounts) || !Array.isArray(imported.transactions) || !Array.isArray(imported.bills)) {
+            throw new Error('Invalid backup structure');
+          }
+          state = imported;
+          saveState();
+          applyTheme();
+          renderApp();
+          showToast(`Restored ${state.transactions.length} transactions & ${state.bills.length} bills!`, 'success', 4000);
+        } catch (err) {
+          showToast('Invalid JSON backup file.', 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    function confirmFactoryReset() {
+      openModal(`
+        <div class="text-center space-y-4 py-2">
+          <div class="w-12 h-12 rounded-full bg-rose-500/15 text-rose-500 flex items-center justify-center text-2xl mx-auto">⚠️</div>
+          <div>
+            <h3 class="text-lg font-extrabold">Reset All Data?</h3>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-1">This will erase all your transactions on this device (and in your cloud account if signed in) and restore the default Malaysian accounts and bills. Export a JSON backup first if needed.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-3 pt-2">
+            <button onclick="closeModal()" class="h-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 font-bold text-sm">Cancel</button>
+            <button onclick="executeFactoryReset()" class="h-12 rounded-2xl bg-rose-500 text-white font-bold text-sm">Reset All</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function executeFactoryReset() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = getDefaultState();
+      saveState();
+      applyTheme();
+      closeModal();
+      renderApp();
+      showToast('App reset to default templates.', 'info');
+    }
+
+    /*************************************************************************
+     * 9. INITIALIZATION ON LOAD
+     *************************************************************************/
+    document.addEventListener('DOMContentLoaded', () => {
+      applyTheme();
+      renderApp();
+      checkAutoAddUrlParams();
+      initCloud();
+      if ('serviceWorker' in navigator && location.protocol === 'https:') {
+        navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
+      }
+    });
+  </script>
+</body>
+</html>
