@@ -95,6 +95,17 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+    /* ===== Desktop layout (>=1024px). Mobile is untouched. ===== */
+    #desktop-sidebar { display: none; }
+    @media (min-width: 1024px) {
+      #desktop-sidebar { display: flex; }
+      #app-shell { max-width: none; margin: 0; padding-left: 16rem; }
+      #bottom-nav, #fab { display: none !important; }
+      #app-shell > header { padding-left: 2rem; padding-right: 2rem; }
+      #main-content { padding: 1.5rem 2rem 3rem; max-width: 84rem; width: 100%; }
+      #main-content:not([data-tab="dashboard"]) { max-width: 56rem; margin: 0 auto; }
+      .side-btn.text-ios-blue { background: rgba(10,132,255,.12); }
+    }
     /* Striped pattern for upcoming unpaid bills bar */
     .bg-stripes-amber {
       background-image: repeating-linear-gradient(
@@ -111,6 +122,19 @@
 
   <!-- Main Mobile-First App Shell -->
   <div id="app-shell" class="max-w-md mx-auto min-h-screen relative flex flex-col">
+
+    <!-- Desktop sidebar (visible from 1024px) -->
+    <aside id="desktop-sidebar" class="fixed inset-y-0 left-0 w-64 z-40 flex-col gap-5 p-4 bg-white dark:bg-ios-cardDark border-r border-zinc-200/80 dark:border-zinc-800">
+      <div class="flex items-center gap-3 px-2 pt-2">
+        <div class="w-10 h-10 rounded-xl bg-ios-blue text-white font-extrabold flex items-center justify-center">RM</div>
+        <div><p class="font-extrabold tracking-tight leading-tight">RinggitFlow</p><p class="text-[11px] text-zinc-500 dark:text-zinc-400">Money flow tracker</p></div>
+      </div>
+      <nav id="side-nav" class="space-y-1"></nav>
+      <div class="mt-auto space-y-2">
+        <button onclick="openTransactionModal()" class="w-full h-11 rounded-xl bg-ios-blue text-white text-sm font-bold active:scale-95 transition">+ Add Transaction</button>
+        <button onclick="openTransactionModal({ focusPaste: true })" class="w-full h-11 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-sm font-bold active:scale-95 transition">📋 Paste Notification</button>
+      </div>
+    </aside>
 
     <!-- Top Sticky Header -->
     <header class="sticky top-0 z-30 pt-safe px-4 pb-3 bg-ios-bgLight/85 dark:bg-ios-bgDark/85 backdrop-blur-xl border-b border-zinc-200/70 dark:border-zinc-800/80 transition-colors">
@@ -140,7 +164,7 @@
     </main>
 
     <!-- Floating Quick Add (+) Button -->
-    <button onclick="openTransactionModal()" aria-label="Add Transaction"
+    <button id="fab" onclick="openTransactionModal()" aria-label="Add Transaction"
       class="fixed z-40 right-5 bottom-[calc(5.2rem+var(--sab))] sm:right-[calc(50%-12.5rem)] w-14 h-14 rounded-full bg-ios-blue text-white shadow-lg shadow-blue-500/35 flex items-center justify-center active:scale-90 transition-transform">
       <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
@@ -148,7 +172,7 @@
     </button>
 
     <!-- iOS Frosted Glass Bottom Navigation Bar -->
-    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/85 dark:bg-ios-cardDark/85 backdrop-blur-xl border-t border-zinc-200/80 dark:border-zinc-800/80 pb-safe-nav">
+    <nav id="bottom-nav" class="fixed bottom-0 left-0 right-0 z-30 bg-white/85 dark:bg-ios-cardDark/85 backdrop-blur-xl border-t border-zinc-200/80 dark:border-zinc-800/80 pb-safe-nav">
       <div class="max-w-md mx-auto grid grid-cols-4 h-16">
         <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-btn flex flex-col items-center justify-center gap-1 text-ios-blue transition">
           <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
@@ -915,10 +939,102 @@
       if (badge) badge.classList.toggle('hidden', metrics.unpaidBillsCount === 0);
 
       const main = document.getElementById('main-content');
-      if (activeTab === 'dashboard') main.innerHTML = renderDashboard(metrics);
+      main.dataset.tab = activeTab;
+      if (activeTab === 'dashboard') main.innerHTML = isDesktop() ? renderDesktopDashboard(metrics) : renderDashboard(metrics);
       else if (activeTab === 'transactions') main.innerHTML = renderTransactions();
       else if (activeTab === 'bills') main.innerHTML = renderBills(metrics);
       else if (activeTab === 'settings') main.innerHTML = renderSettings(metrics);
+    }
+
+    /* ---------- DESKTOP DASHBOARD (>=1024px) ---------- */
+    const isDesktop = () => window.matchMedia('(min-width:1024px)').matches;
+
+    function buildSidebar() {
+      document.getElementById('side-nav').innerHTML = [...document.querySelectorAll('#bottom-nav .nav-btn')].map(b => `
+        <button onclick="switchTab('${b.dataset.tab}')" data-tab="${b.dataset.tab}" class="nav-btn side-btn w-full flex items-center gap-3 px-3 h-11 rounded-xl text-sm font-semibold ${b.classList.contains('text-ios-blue') ? 'text-ios-blue' : 'text-zinc-400 dark:text-zinc-500'} hover:bg-zinc-100 dark:hover:bg-zinc-900 transition">
+          ${b.querySelector('svg').outerHTML.replace('w-6 h-6', 'w-5 h-5')}<span>${b.querySelector('span').textContent}</span>
+        </button>`).join('');
+    }
+
+    function renderDesktopDashboard(m) {
+      const sum = (rows, type) => rows.filter(t => t.type === type).reduce((a, t) => a + Number(t.amount), 0);
+      const card = (title, body, action = '') => `<section class="rounded-3xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3"><h3 class="text-sm font-bold">${title}</h3>${action}</div>${body}</section>`;
+      const link = (label, js) => `<button onclick="${js}" class="text-xs font-bold text-ios-blue">${label}</button>`;
+      const kpi = (label, value, sub, cls = '') => `<div class="rounded-3xl bg-white dark:bg-ios-cardDark border border-zinc-200/80 dark:border-zinc-800/90 p-5 shadow-sm">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">${label}</p>
+        <p class="text-3xl font-extrabold tabular-nums mt-1 ${cls}">${value}</p><p class="text-xs text-zinc-500 dark:text-zinc-400 mt-1">${sub}</p></div>`;
+
+      // spending by category (this month)
+      const byCat = {};
+      state.transactions.filter(t => t.type === 'expense' && t.date.startsWith(m.monthKey)).forEach(t => { byCat[t.category] = (byCat[t.category] || 0) + Number(t.amount); });
+      const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 7);
+      const catHTML = cats.length ? cats.map(([c, v]) => `<div class="mb-2.5"><div class="flex justify-between text-xs font-semibold mb-1"><span>${getCategoryMeta(c).icon} ${escapeHTML(c)}</span><span class="tabular-nums">${formatRM(v)}</span></div>
+        <div class="h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden"><div class="h-full rounded-full bg-ios-blue" style="width:${Math.round(v / cats[0][1] * 100)}%"></div></div></div>`).join('')
+        : '<p class="text-xs text-zinc-500 py-6 text-center">No expenses logged this month yet.</p>';
+
+      // income vs expenses, last 6 months
+      const now = new Date();
+      const months = Array.from({ length: 6 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const rows = state.transactions.filter(t => t.date.startsWith(key));
+        return { label: d.toLocaleString('en-MY', { month: 'short' }), exp: sum(rows, 'expense'), inc: sum(rows, 'income') };
+      });
+      const maxV = Math.max(1, ...months.flatMap(x => [x.exp, x.inc]));
+      const bar = (v, c, label) => `<div class="w-4 rounded-t ${c}" style="height:${Math.max(2, v / maxV * 100)}%" title="${label} ${formatRM(v)}"></div>`;
+      const trendHTML = `<div class="flex items-end justify-between gap-3 h-40">${months.map(x => `<div class="flex-1 h-full flex flex-col justify-end items-center gap-1">
+        <div class="flex items-end gap-1 h-full w-full justify-center">${bar(x.inc, 'bg-emerald-500/80', 'Income')}${bar(x.exp, 'bg-rose-500/80', 'Spent')}</div>
+        <span class="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">${x.label}</span></div>`).join('')}</div>
+        <div class="flex gap-4 mt-3 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400"><span><i class="inline-block w-2 h-2 rounded-sm bg-emerald-500 mr-1"></i>Income</span><span><i class="inline-block w-2 h-2 rounded-sm bg-rose-500 mr-1"></i>Spent</span></div>`;
+
+      // accounts
+      const accHTML = state.accounts.map(a => { const c = ACCOUNT_COLORS[a.color] || ACCOUNT_COLORS.blue; return `
+        <div class="flex items-center justify-between py-2.5 border-b last:border-0 border-zinc-100 dark:border-zinc-800">
+          <button onclick="openAccountModal('${a.id}')" class="flex items-center gap-3 min-w-0 text-left"><span class="w-9 h-9 rounded-xl ${c.bg} ${c.text} text-[11px] font-extrabold flex items-center justify-center shrink-0">${escapeHTML(a.shortName)}</span>
+            <span class="text-sm font-semibold truncate">${escapeHTML(a.name)}</span></button>
+          <div class="flex items-center gap-2"><span class="text-sm font-bold tabular-nums">${formatRM(a.balance)}</span>
+            <button onclick="openTallyModal('${a.id}')" class="text-[11px] font-bold px-2 h-7 rounded-lg bg-zinc-100 dark:bg-zinc-800">Tally</button></div></div>`; }).join('');
+
+      // unpaid bills
+      const today = new Date().getDate();
+      const unpaid = state.bills.filter(b => !(b.paidMonths && b.paidMonths[m.monthKey])).sort((a, b) => a.dueDay - b.dueDay).slice(0, 6);
+      const billHTML = unpaid.length ? unpaid.map(b => `
+        <div class="flex items-center justify-between py-2.5 border-b last:border-0 border-zinc-100 dark:border-zinc-800">
+          <div class="min-w-0"><p class="text-sm font-semibold truncate">${escapeHTML(b.name)}</p>
+            <p class="text-[11px] font-semibold ${b.dueDay < today ? 'text-rose-500' : 'text-zinc-500 dark:text-zinc-400'}">${b.dueDay < today ? 'Overdue · ' : ''}Due day ${b.dueDay}</p></div>
+          <div class="flex items-center gap-2"><span class="text-sm font-bold tabular-nums">${formatRM(b.amount)}</span>
+            <button onclick="openPayBillModal('${b.id}')" class="text-[11px] font-bold px-2.5 h-7 rounded-lg bg-ios-blue text-white">Pay</button></div></div>`).join('')
+        : '<p class="text-xs text-zinc-500 py-6 text-center">🎉 All bills paid this month.</p>';
+
+      // recent transactions
+      const txHTML = state.transactions.slice(0, 8).map(t => { const cm = getCategoryMeta(t.category), exp = t.type === 'expense'; return `
+        <div class="flex items-center gap-3 py-2.5 border-b last:border-0 border-zinc-100 dark:border-zinc-800">
+          <span class="w-9 h-9 rounded-xl ${cm.color} flex items-center justify-center shrink-0">${cm.icon}</span>
+          <div class="min-w-0 flex-1"><p class="text-sm font-semibold truncate">${escapeHTML(t.note || t.category)}</p>
+            <p class="text-[11px] text-zinc-500 dark:text-zinc-400">${escapeHTML(t.category)} · ${escapeHTML(getAccountById(t.accountId).shortName)} · ${formatDateLabel(t.date)}</p></div>
+          <span class="text-sm font-bold tabular-nums ${exp ? '' : 'text-emerald-500'}">${exp ? '-' : '+'}${formatRM(t.amount)}</span></div>`; }).join('')
+        || '<p class="text-xs text-zinc-500 py-6 text-center">No transactions yet. Add your first one.</p>';
+
+      return `
+        <div class="grid grid-cols-4 gap-5">
+          ${kpi('Total in Bank', formatRM(m.totalBankBalance), `${state.accounts.length} accounts`)}
+          ${kpi('Safe to Spend', formatRM(m.safeToSpend), `after ${formatRM(m.unpaidBillsTotal)} unpaid bills`, m.safeToSpend < 0 ? 'text-rose-500' : 'text-emerald-500')}
+          ${kpi('Spent This Month', formatRM(m.totalSpentThisMonth), `of ${formatRM(m.budget)} budget`)}
+          ${kpi('Income This Month', formatRM(m.totalIncomeThisMonth), `Bills paid ${formatRM(m.paidBillsTotal)}`, 'text-emerald-500')}
+        </div>
+        ${card('Monthly Budget', `<div class="h-3 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden flex"><div class="h-full bg-ios-blue" style="width:${m.spentPct}%"></div><div class="h-full bg-stripes-amber" style="width:${m.unpaidPct}%"></div></div>
+          <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-2"><strong>${m.totalCommittedPct}%</strong> of budget committed (spent + unpaid bills)</p>`, link('Edit budget', 'switchTab(\'settings\')'))}
+        <div class="grid grid-cols-3 gap-5 items-start">
+          <div class="col-span-2 space-y-5">
+            <div class="grid grid-cols-2 gap-5">${card('Income vs Spent · 6 months', trendHTML)}${card('Spending by Category', catHTML)}</div>
+            ${card('Recent Transactions', txHTML, link('View all →', 'switchTab(\'transactions\')'))}
+          </div>
+          <div class="space-y-5">
+            ${card('Accounts', accHTML, link('+ Add', 'openAccountModal()'))}
+            ${card('Bills Due This Month', billHTML, link('View all →', 'switchTab(\'bills\')'))}
+          </div>
+        </div>`;
     }
 
     /* ---------- TAB 1: DASHBOARD ---------- */
@@ -2156,6 +2272,8 @@
       renderApp();
       checkAutoAddUrlParams();
       initCloud();
+      buildSidebar();
+      window.matchMedia('(min-width:1024px)').addEventListener('change', () => renderApp());
       if ('serviceWorker' in navigator && location.protocol === 'https:') {
         navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed', err));
       }
